@@ -4,7 +4,7 @@
   if (window.__youtubeOpenShortLoaded) return;
   window.__youtubeOpenShortLoaded = true;
 
-  const VERSION = '1.0.0';
+  const VERSION = '1.1.0';
   const LOG_PREFIX = '[YoutubeOpenShort]';
   const BUTTON_ID = 'youtube-open-short-button';
   const FLOATING_CLASS = 'youtube-open-short-floating';
@@ -51,6 +51,10 @@
   const MIN_VIDEO_HEIGHT = 60;
   // Weight given to a video that is actually playing, when several are on screen.
   const PLAYING_WEIGHT = 1.5;
+  // How far up from the active video to look for a link to it. Facebook's watch feed
+  // has one 8 levels up (the player's "Enlarge" link), its page's own player 13 (comment
+  // timestamps); much further out, a lone video reaches other posts' links.
+  const ACTIVE_LINK_MAX_DEPTH = 20;
 
   const config = globalThis.OPEN_SHORT_CONFIG || { openTargets: [], speedTargets: [] };
   const matcher = globalThis.OpenShortMatcher;
@@ -155,6 +159,9 @@
   function getTargetUrl(entry = getOpenEntry()) {
     if (!entry || !matcher) return null;
 
+    // On these pages the URL stays behind for good, not just mid-navigation.
+    if (entry.activeVideoLink) return getActiveVideoTarget(entry);
+
     const fromUrl = matcher.resolveTarget(location.href, entry);
     if (fromUrl) return fromUrl;
 
@@ -170,6 +177,39 @@
     const link = activeItem.querySelector(fallback.linkSelector);
     const href = link?.href || link?.getAttribute('href');
     return matcher.resolveFromHref(href, entry, location.href);
+  }
+
+  function isSizableVideo(video) {
+    const rect = video.getBoundingClientRect();
+    return rect.width >= MIN_VIDEO_WIDTH && rect.height >= MIN_VIDEO_HEIGHT;
+  }
+
+  /**
+   * Target for the video being watched, from the link the site puts beside it, for
+   * pages whose URL keeps naming the first video while others play (Facebook's watch
+   * feed). The nearest link wins; null rather than a guess when there is none, or when
+   * links to two different videos are equally near.
+   */
+  function getActiveVideoTarget(entry) {
+    const video = getActiveVideo();
+    if (!(video instanceof HTMLVideoElement)) return null;
+
+    let node = video.parentElement;
+    for (let depth = 1; node && depth <= ACTIVE_LINK_MAX_DEPTH; depth++, node = node.parentElement) {
+      // From here out, the links could belong to a neighbouring video.
+      if (node.querySelectorAll('video').length > 1) break;
+      const targets = new Set();
+      for (const link of node.querySelectorAll('a[href]')) {
+        const target = matcher.resolveLink(link.getAttribute('href'), entry, location.href);
+        if (target) targets.add(target);
+      }
+      if (targets.size === 1) return targets.values().next().value;
+      if (targets.size > 1) return null;
+    }
+
+    // The page's own player comes first and has no link to itself; the URL names it.
+    const first = [...document.querySelectorAll('video')].find(isSizableVideo);
+    return video === first ? matcher.resolveLink(location.href, entry) : null;
   }
 
   // --- Debug snapshot -------------------------------------------------------

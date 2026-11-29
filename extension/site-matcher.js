@@ -55,11 +55,18 @@
     return null;
   }
 
+  /** Fill `$1..$9` from `groups`; null when the template names a group that is not there. */
   function expand(template, groups) {
-    return String(template).replace(/\$([1-9])/g, (whole, index) => {
+    let missing = false;
+    const out = String(template).replace(/\$([1-9])/g, (whole, index) => {
       const value = groups[Number(index)];
-      return value === undefined ? whole : encodeURIComponent(value);
+      if (value === undefined) {
+        missing = true;
+        return whole;
+      }
+      return encodeURIComponent(value);
     });
+    return missing ? null : out;
   }
 
   /** Resolve `url` to the entry's target URL, or null when it does not match. */
@@ -84,10 +91,33 @@
     return resolveTarget(absolute, entry);
   }
 
+  /**
+   * Target for a link found beside the active video, run through the entry's
+   * `activeVideoLink.match` rather than its page `match`. Also used on the page URL
+   * itself, for the page's own player. Null when `href` is not a link to a video.
+   */
+  function resolveLink(href, entry, base) {
+    const pattern = entry && entry.activeVideoLink && entry.activeVideoLink.match;
+    if (!pattern || !entry.target) return null;
+    // A bare "#" (a button styled as a link) would otherwise resolve to the page itself.
+    href = String(href || '').trim();
+    if (!href || href.startsWith('#')) return null;
+    let parsed;
+    try {
+      parsed = new URL(href, base || undefined);
+    } catch (_) {
+      return null;
+    }
+    if (!hostMatches(parsed.hostname, entry.hosts)) return null;
+    const match = toRegExp(pattern).exec(matchPath(parsed));
+    return match ? expand(entry.target, match) : null;
+  }
+
   globalThis.OpenShortMatcher = {
     hostMatches,
     findEntry,
     resolveTarget,
     resolveFromHref,
+    resolveLink,
   };
 })();

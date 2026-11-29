@@ -31,10 +31,16 @@ const CASES = [
   ['https://www.facebook.com/reel/1234567890', 'https://www.facebook.com/watch?v=1234567890', 'facebook-video'],
   ['https://web.facebook.com/reel/1234567890/?s=x', 'https://www.facebook.com/watch?v=1234567890', 'facebook-video'],
   ['https://m.facebook.com/reel/987?mibextid=y', 'https://www.facebook.com/watch?v=987', 'facebook-video'],
-  // The video-page URL forms, including the one /watch/?v= redirects to
-  ['https://www.facebook.com/watch/?v=123', null, 'facebook-video'],
-  ['https://www.facebook.com/NASA/videos/1617067833466601/', null, 'facebook-video'],
-  ['https://www.facebook.com/NASA/videos/2026-total-solar-eclipse/1617067833466601/', null, 'facebook-video'],
+  // The video-page URL forms, including the one /watch/?v= redirects to. On these the
+  // Open button follows the playing video's own link; from the URL alone (the page's own
+  // player) they resolve to the video the URL names.
+  ['https://www.facebook.com/watch/?v=123', 'https://www.facebook.com/watch?v=123', 'facebook-video'],
+  ['https://www.facebook.com/watch?v=123&t=4', 'https://www.facebook.com/watch?v=123', 'facebook-video'],
+  ['https://www.facebook.com/NASA/videos/1617067833466601/', 'https://www.facebook.com/watch?v=1617067833466601', 'facebook-video'],
+  ['https://www.facebook.com/NASA/videos/2026-total-solar-eclipse/1617067833466601/', 'https://www.facebook.com/watch?v=1617067833466601', 'facebook-video'],
+  // Watch pages that name no video: the button still follows whatever plays.
+  ['https://www.facebook.com/watch/', null, 'facebook-video'],
+  ['https://www.facebook.com/watch/100047396224319/', null, 'facebook-video'],
   ['https://www.facebook.com/', null, 'facebook-video'],
   // Instagram Reels -> post permalink. Every instagram.com page matches the speed
   // entry; the slider itself only renders when a video is actually on screen.
@@ -71,7 +77,12 @@ function check(label, actual, expected) {
 console.log('URL config cases:');
 for (const [url, expectedTarget, expectedSpeedId] of CASES) {
   const openEntry = matcher.findEntry(url, config.openTargets);
-  const target = openEntry ? matcher.resolveTarget(url, openEntry) : null;
+  // An activeVideoLink entry reads the URL the way it does for the page's own player.
+  const target = !openEntry
+    ? null
+    : openEntry.activeVideoLink
+      ? matcher.resolveLink(url, openEntry)
+      : matcher.resolveTarget(url, openEntry);
   check(url, target, expectedTarget);
 
   const speedEntry = matcher.findEntry(url, config.speedTargets);
@@ -83,6 +94,61 @@ for (const [url, expectedTarget, expectedSpeedId] of CASES) {
     );
   }
 }
+
+// Which open entry a page gets: reels keep their own, video pages get the follower.
+console.log('Open entry by page:');
+for (const [url, expectedId] of [
+  ['https://www.facebook.com/reel/111', 'facebook-reel'],
+  ['https://www.facebook.com/watch/?v=111', 'facebook-watch'],
+  ['https://www.facebook.com/watch/', 'facebook-watch'],
+  ['https://www.facebook.com/watch', 'facebook-watch'],
+  ['https://www.facebook.com/NASA/videos/', 'facebook-watch'],
+  ['https://www.facebook.com/NASA/videos/1617067833466601/', 'facebook-watch'],
+  ['https://www.facebook.com/', null],
+  ['https://www.facebook.com/somepage', null],
+  ['https://www.facebook.com/somepage/posts/pfbid0abc', null],
+  ['https://www.facebook.com/watchparty/123', null],
+]) {
+  check(url, matcher.findEntry(url, config.openTargets)?.id ?? null, expectedId);
+}
+
+// Links found beside the playing video on Facebook's watch feed (hrefs as observed live).
+console.log('Links beside the active video:');
+{
+  const entry = config.openTargets.find((e) => e.id === 'facebook-watch');
+  const base = 'https://www.facebook.com/watch/?v=1783624479332638';
+  for (const [href, expected] of [
+    // The player's "Enlarge" link
+    ['/watch/?v=3673357206413170&__cft__[0]=AZisIdebxEvdDFJ1sV5VdStRWCuoScLv', 'https://www.facebook.com/watch?v=3673357206413170'],
+    // A comment timestamp, the page's own player's nearest link
+    ['https://www.facebook.com/reel/1783624479332638/?comment_id=2031422090813710&__tn__=R', 'https://www.facebook.com/watch?v=1783624479332638'],
+    ['/100047396224319/videos/1148059754861884/?__so__=permalink&__cft__[0]=AZh', 'https://www.facebook.com/watch?v=1148059754861884'],
+    ['/NASA/videos/2026-total-solar-eclipse/1617067833466601/', 'https://www.facebook.com/watch?v=1617067833466601'],
+    ['https://web.facebook.com/watch?v=42', 'https://www.facebook.com/watch?v=42'],
+    // Nearby links that are not to a video
+    ['/watch/100047396224319/?__cft__[0]=AZh', null],
+    ['/watch/', null],
+    ['/watch/live/?ref=watch', null],
+    ['/reel/?s=bookmark', null],
+    ['#', null],
+    ['', null],
+    ['https://l.facebook.com/l.php?u=https%3A%2F%2Fwww.facebook.com%2Fwatch%2F%3Fv%3D1', null],
+    ['https://www.youtube.com/watch?v=123', null],
+    ['javascript:void(0)', null],
+    // Only the digits are taken, so an id cannot carry anything into the target.
+    ['/watch/?v=12%26evil%3D1', 'https://www.facebook.com/watch?v=12'],
+  ]) {
+    check(`link ${href || '(empty)'}`, matcher.resolveLink(href, entry, base), expected);
+  }
+}
+
+// A target naming a group its pattern never captures is no URL at all.
+console.log('Unfilled target groups:');
+check(
+  'match without a capture group',
+  matcher.resolveTarget('https://www.facebook.com/x', { hosts: ['facebook.com'], match: '^/x', target: 'https://www.facebook.com/watch?v=$1' }),
+  null
+);
 
 // Ids capable of breaking out of the target URL must be escaped, not interpolated raw.
 console.log('Escaping:');
@@ -109,6 +175,15 @@ for (const entry of [...config.openTargets, ...config.speedTargets]) {
     problems.push(`invalid match regex: ${err.message}`);
   }
   if (config.openTargets.includes(entry) && !entry.target) problems.push('missing target');
+  if (entry.activeVideoLink) {
+    try {
+      // An alternation with the empty string matches anything, exposing the group count.
+      const groups = new RegExp(`${entry.activeVideoLink.match}|`, 'i').exec('').length - 1;
+      if (groups < 1) problems.push('activeVideoLink.match captures no id');
+    } catch (err) {
+      problems.push(`invalid activeVideoLink.match regex: ${err.message}`);
+    }
+  }
   if (config.speedTargets.includes(entry)) {
     const mount = entry.mount || 'player-bar';
     if (!['player-bar', 'floating'].includes(mount)) problems.push(`unknown mount: ${mount}`);

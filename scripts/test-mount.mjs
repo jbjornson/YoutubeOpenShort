@@ -41,6 +41,39 @@ const FEED_DOM = `<body style="background:#111;margin:0">
   <div style="height:900px"></div>
 </body>`;
 
+// Facebook's watch feed, as observed: the URL keeps naming the first video while the
+// suggested ones below it play. Each feed player carries an "Enlarge" link to its own
+// video; the page's own player has none, only comment timestamps.
+const fbPost = (id, videoId) => `<div class="post" style="padding-top:200px">
+  <div class="player"><div><video id="${id}" style="width:860px;height:590px;display:block" muted></video></div>
+    <a role="link" aria-label="Enlarge" href="/watch/?v=${videoId}&__cft__[0]=AZx"></a></div>
+  <a href="/watch/100047396224319/?__cft__[0]=AZx">Some Page</a>
+  <a href="#">Like</a>
+</div>`;
+const FB_WATCH_DOM = `<body style="background:#111;margin:0"><div id="watch_feed">
+  <div class="post">
+    <div><div><video id="main" style="width:790px;height:540px;display:block" muted></video></div></div>
+    <div class="comments"><a href="https://www.facebook.com/reel/1783624479332638/?comment_id=2031422090813710&__tn__=R">20:05</a></div>
+  </div>
+  ${fbPost('f1', '3673357206413170')}
+  ${fbPost('f2', '1452976566721641')}
+  <div class="pair">
+    <div class="post" style="padding-top:200px"><div><video id="nolink" style="width:860px;height:590px;display:block" muted></video></div></div>
+    ${fbPost('f3', '2645247192568172')}
+  </div>
+  <div class="post" style="padding-top:200px">
+    <div><video id="ambiguous" style="width:860px;height:590px;display:block" muted></video></div>
+    <a href="/reel/1111111111/">one</a><a href="/reel/2222222222/">two</a>
+  </div>
+  <div style="height:900px"></div>
+</div></body>`;
+// The page's own player with no comments: nothing links to it, but the URL names it.
+const FB_WATCH_BARE_DOM = `<body style="background:#111;margin:0"><div id="watch_feed">
+  <div class="post"><div><div><video id="main" style="width:790px;height:540px;display:block" muted></video></div></div></div>
+  ${fbPost('f1', '3673357206413170')}
+  <div style="height:900px"></div>
+</div></body>`;
+
 const WATCH_DOM = `<body style="background:#111">
   <div id="movie_player"><video class="html5-main-video"></video>
     <div class="ytp-right-controls" style="display:flex;height:40px;width:300px">
@@ -347,6 +380,73 @@ async function main() {
         () => document.querySelector('.youtube-open-short-speed-readout').textContent
       );
       expect('player-bar mount adopts a native rate change', readout, '1.75×');
+      await page.close();
+    }
+
+    console.log('Open follows the playing video (Facebook watch feed):');
+    {
+      const url = 'https://www.facebook.com/watch/?v=1783624479332638';
+      const page = await open(browser, url, FB_WATCH_DOM);
+      const scrollToVideo = async (id) => {
+        await page.evaluate((v) => document.getElementById(v).scrollIntoView({ block: 'start' }), id);
+        await nudge(page);
+        await page.waitForTimeout(400);
+      };
+
+      const top = await state(page);
+      expect('top: Open links to the page\'s own video', top.href, 'https://www.facebook.com/watch?v=1783624479332638');
+      expect('top: grip + Open + mute + speed + seek, in order', top.barContents, [
+        'youtube-open-short-grip',
+        'youtube-open-short-button',
+        'youtube-open-short-mute',
+        'youtube-open-short-speed',
+        'youtube-open-short-seek',
+      ]);
+      expect('top: new tab, labelled Open', { target: top.target, label: top.label }, { target: '_blank', label: 'Open' });
+
+      await scrollToVideo('f1');
+      expect('scrolled on: Open follows the playing video', await href(page), 'https://www.facebook.com/watch?v=3673357206413170');
+      await scrollToVideo('f2');
+      expect('and the next', await href(page), 'https://www.facebook.com/watch?v=1452976566721641');
+      expect('the URL never moved', page.url(), url);
+
+      await scrollToVideo('nolink');
+      const nolink = await state(page);
+      expect('a video with no link of its own: no Open, not its neighbour\'s', nolink.href, null);
+      expect('...but the controls stay', nolink.barContents, [
+        'youtube-open-short-grip',
+        'youtube-open-short-mute',
+        'youtube-open-short-speed',
+        'youtube-open-short-seek',
+      ]);
+      await scrollToVideo('f3');
+      expect('Open comes back for the next linked video', await href(page), 'https://www.facebook.com/watch?v=2645247192568172');
+      await scrollToVideo('ambiguous');
+      expect('links to two videos equally near: no Open rather than a guess', await href(page), null);
+
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await nudge(page);
+      await page.waitForTimeout(400);
+      expect('back at the top', await href(page), 'https://www.facebook.com/watch?v=1783624479332638');
+      await page.close();
+    }
+    for (const [url, want] of [
+      ['https://www.facebook.com/watch/?v=1783624479332638', 'https://www.facebook.com/watch?v=1783624479332638'],
+      ['https://www.facebook.com/NASA/videos/2026-total-solar-eclipse/1617067833466601/', 'https://www.facebook.com/watch?v=1617067833466601'],
+      ['https://www.facebook.com/watch/', null],
+    ]) {
+      const page = await open(browser, url, FB_WATCH_BARE_DOM);
+      expect(`${url}: unlinked first player falls back to the URL`, await href(page), want);
+      await page.evaluate(() => document.getElementById('f1').scrollIntoView({ block: 'start' }));
+      await nudge(page);
+      await page.waitForTimeout(400);
+      expect(`${url}: feed video still uses its own link`, await href(page), 'https://www.facebook.com/watch?v=3673357206413170');
+      await page.close();
+    }
+    {
+      const page = await open(browser, 'https://www.facebook.com/watch/?v=1783624479332638', PLAIN);
+      const st = await state(page);
+      expect('watch page with no video: no bar', st.barCount, 0);
       await page.close();
     }
 

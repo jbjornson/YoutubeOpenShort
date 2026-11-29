@@ -16,6 +16,13 @@
  *   fallback  optional; how to recover the id in that case. The active item is located
  *             with `activeItemSelector`, then the first `linkSelector` href inside it
  *             is run through `match`/`target`.
+ *   activeVideoLink  optional; for pages that keep the first video's URL while you
+ *             scroll on and others play (Facebook's watch feed). The id comes from the
+ *             link nearest the video being watched instead of the URL, and `match`
+ *             only decides where the button may appear.
+ *     match   regular expression run against each nearby link's pathname + search;
+ *             its capture groups fill `target`. The page's own first player has no
+ *             link to itself, so for it the page URL is run through this instead.
  *
  * speedTargets[] — pages that get the playback-speed slider.
  *   id, hosts, match  as above
@@ -64,6 +71,23 @@ globalThis.OPEN_SHORT_CONFIG = {
       label: 'Open',
       title: 'Open as regular video in new tab',
       position: { top: '68px', right: '24px' },
+    },
+    {
+      // Video pages keep the first video's URL while you scroll on and the suggested
+      // videos below it play, so the id comes from the link Facebook puts beside the
+      // playing video (its player's "Enlarge" link, or a timestamp) instead.
+      // Logged in, /{page}/videos/{id}/ redirects to /watch/?v=; logged out, the reverse.
+      id: 'facebook-watch',
+      hosts: ['facebook.com'],
+      match: '^/(?:watch(?:[/?]|$)|[^/?#]+/videos/)',
+      target: 'https://www.facebook.com/watch?v=$1',
+      label: 'Open',
+      title: 'Open the playing video in a new tab',
+      position: { top: '68px', right: '24px' },
+      activeVideoLink: {
+        // /reel/{id}, /watch/?v={id}, /{page}/videos/{id}/ and /{page}/videos/{slug}/{id}/
+        match: '^/(?:reel/|watch/?\\?(?:.*&)?v=|[^/?#]+/videos/(?:[^/?#]+/)?)(\\d+)',
+      },
     },
     {
       id: 'instagram-reel',

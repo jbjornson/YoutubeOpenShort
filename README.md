@@ -6,7 +6,10 @@ Adds a floating **Open** button on short-form video pages that opens the current
 | --- | --- |
 | `youtube.com/shorts/{id}` | `youtube.com/watch?v={id}` |
 | `facebook.com/reel/{id}` | `facebook.com/watch?v={id}` |
+| Facebook watch and video pages (`facebook.com/watch/?v={id}`, `/{page}/videos/{id}`) | whichever video is playing, as `facebook.com/watch?v={id}` |
 | `instagram.com/reels/{id}` | `instagram.com/p/{id}` |
+
+On a Facebook video page, the suggested videos below it start playing as you scroll on, but the address bar keeps naming the first one. There, the button follows the video that is actually playing, using the link Facebook puts beside it, so **Open** opens that one. If Facebook shows no link for a video, the button hides rather than guessing.
 
 The button appears in the top-right corner and behaves like a normal link, so middle-click and ⌘/Ctrl-click work too. Where a page has both the button and the speed slider — a Short or a Reel — they share a single floating bar.
 
@@ -30,7 +33,7 @@ On the same sites, a **mute/unmute button** sits beside the speed slider, so you
 
 Works in **Google Chrome**, **Dia**, and other Chromium-based browsers that support Manifest V3 extensions.
 
-**Current version:** 1.0.0
+**Current version:** 1.1.0
 
 ## Installation
 
@@ -91,6 +94,27 @@ Sites are configured, not hardcoded. To support a new one, add an entry to `open
 Then add the host to `matches` and `host_permissions` in both `manifest.json` and
 `manifest.json.firefox`, and add a case to `scripts/test-url-config.mjs`.
 
+Some pages keep the first video's URL while you scroll on and others play (Facebook's watch
+feed). For those, `activeVideoLink` takes the id from the link nearest the playing video
+instead, and `match` only decides where the button may appear:
+
+```js
+{
+  id: 'facebook-watch',
+  hosts: ['facebook.com'],
+  match: '^/(?:watch(?:[/?]|$)|[^/?#]+/videos/)',   // where the button may appear
+  target: 'https://www.facebook.com/watch?v=$1',
+  activeVideoLink: {
+    // run against each nearby link; $1 fills `target`
+    match: '^/(?:reel/|watch/?\\?(?:.*&)?v=|[^/?#]+/videos/(?:[^/?#]+/)?)(\\d+)',
+  },
+}
+```
+
+The nearest link to a video wins. With none, or with links to two different videos
+equally near, the button hides. The page's own first player has no link to itself, so
+for it the page URL is run through `activeVideoLink.match`.
+
 The `speedTargets` list works the same way for the playback-speed slider:
 
 ```js
@@ -150,6 +174,12 @@ __youtubeOpenShortDumpState()
 Disable verbose logging: `localStorage.setItem('youtube-open-short-debug', '0')`
 
 ## Changelog
+
+### 1.1.0
+
+- Facebook watch and video pages (`/watch/?v=…`, `/{page}/videos/…`) get the **Open** button, and it follows whichever video is playing. Facebook keeps the first video's URL while the suggested videos below it play, so the button reads the link Facebook puts beside the playing video (its player's "Enlarge" link, or a comment timestamp for the page's own video). It hides when a video has no such link, rather than opening the wrong one.
+- New `activeVideoLink` field on `openTargets` for pages like this, where the URL stays behind.
+- A `target` naming a capture group its `match` doesn't capture now resolves to no URL, instead of a literal `$1`.
 
 ### 1.0.0
 

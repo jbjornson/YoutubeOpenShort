@@ -16,8 +16,6 @@
   const SPEED_PRESETS = [0.5, 1.0, 1.25, 1.5, 1.75, 2.0];
   const SEEK_CONTROL_ID = 'youtube-open-short-seek';
   const SEEK_STEPS = [-10, -5, -1, 1, 5, 10];
-  // Chevrons drawn on each seek button, by step size in seconds.
-  const SEEK_CHEVRONS = { 1: 1, 5: 2, 10: 3 };
   const MUTE_BUTTON_ID = 'youtube-open-short-mute';
   // How long after a video becomes active a mute change is taken as the site resetting
   // it rather than the user choosing.
@@ -896,28 +894,46 @@
     if (video instanceof HTMLVideoElement) seekTo(video.currentTime + delta);
   }
 
-  /** `count` right-pointing chevrons (mirrored when `back`), in the button's text colour. */
-  function appendChevrons(target, count, back) {
+  /**
+   * A circular arrow with the step's seconds inside it: anticlockwise for back, mirrored
+   * for forward. The number is drawn upright either way, in the button's text colour.
+   */
+  function appendSeekIcon(target, seconds, back) {
     const NS = 'http://www.w3.org/2000/svg';
-    const width = 6 + count * 6;
     const svg = document.createElementNS(NS, 'svg');
-    svg.setAttribute('viewBox', `0 0 ${width} 12`);
-    svg.setAttribute('width', String(width));
-    svg.setAttribute('height', '12');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('width', '24');
+    svg.setAttribute('height', '24');
     svg.setAttribute('aria-hidden', 'true');
-    const g = document.createElementNS(NS, 'g');
-    g.setAttribute('fill', 'none');
-    g.setAttribute('stroke', 'currentColor');
-    g.setAttribute('stroke-width', '2');
-    g.setAttribute('stroke-linecap', 'round');
-    g.setAttribute('stroke-linejoin', 'round');
-    if (back) g.setAttribute('transform', `translate(${width} 0) scale(-1 1)`);
-    for (let i = 0; i < count; i++) {
+
+    const arrow = document.createElementNS(NS, 'g');
+    arrow.setAttribute('fill', 'none');
+    arrow.setAttribute('stroke', 'currentColor');
+    arrow.setAttribute('stroke-width', '1.8');
+    arrow.setAttribute('stroke-linecap', 'round');
+    arrow.setAttribute('stroke-linejoin', 'round');
+    if (!back) arrow.setAttribute('transform', 'matrix(-1 0 0 1 24 0)');
+    for (const d of ['M12 4.5A8 8 0 1 1 4 12.5', 'M14.5 2 12 4.5 14.5 7']) {
       const path = document.createElementNS(NS, 'path');
-      path.setAttribute('d', `M${2 + i * 6} 2l4 4-4 4`);
-      g.appendChild(path);
+      path.setAttribute('d', d);
+      arrow.appendChild(path);
     }
-    svg.appendChild(g);
+
+    // Presentation attributes beat inherited page fonts; content.css repeats them in
+    // case a site styles SVG text directly.
+    const number = document.createElementNS(NS, 'text');
+    number.setAttribute('x', '12');
+    number.setAttribute('y', '13');
+    number.setAttribute('text-anchor', 'middle');
+    number.setAttribute('dominant-baseline', 'central');
+    number.setAttribute('font-family', 'Roboto, Arial, sans-serif');
+    number.setAttribute('font-size', '9');
+    number.setAttribute('font-weight', '600');
+    number.setAttribute('fill', 'currentColor');
+    number.textContent = String(seconds);
+
+    svg.appendChild(arrow);
+    svg.appendChild(number);
     target.appendChild(svg);
   }
 
@@ -928,7 +944,7 @@
     button.type = 'button';
     button.className = 'youtube-open-short-seek-button';
     button.dataset.step = String(step);
-    appendChevrons(button, SEEK_CHEVRONS[seconds] || 1, step < 0);
+    appendSeekIcon(button, seconds, step < 0);
     button.title = label;
     button.setAttribute('aria-label', label);
     button.addEventListener('click', () => seekBy(step));

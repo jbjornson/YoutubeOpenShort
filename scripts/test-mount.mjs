@@ -593,19 +593,28 @@ async function main() {
       const icons = await page.evaluate(() =>
         [...document.querySelectorAll('.youtube-open-short-seek-button')].map((b) => ({
           step: b.dataset.step,
-          text: b.textContent,
-          chevrons: b.querySelectorAll('svg path').length,
+          number: b.querySelector('svg text')?.textContent,
+          // Forward mirrors the arrow; the number stays upright.
+          mirrored: b.querySelector('svg g')?.getAttribute('transform') === 'matrix(-1 0 0 1 24 0)',
+          numberMirrored: Boolean(b.querySelector('svg text')?.closest('[transform]')),
           label: b.getAttribute('aria-label'),
         }))
       );
-      expect('seek buttons are chevron icons, labelled for tooltips', icons, [
-        { step: '-10', text: '', chevrons: 3, label: 'Back 10 seconds' },
-        { step: '-5', text: '', chevrons: 2, label: 'Back 5 seconds' },
-        { step: '-1', text: '', chevrons: 1, label: 'Back 1 second' },
-        { step: '1', text: '', chevrons: 1, label: 'Forward 1 second' },
-        { step: '5', text: '', chevrons: 2, label: 'Forward 5 seconds' },
-        { step: '10', text: '', chevrons: 3, label: 'Forward 10 seconds' },
+      expect('seek buttons show their seconds in a circular arrow, labelled for tooltips', icons, [
+        { step: '-10', number: '10', mirrored: false, numberMirrored: false, label: 'Back 10 seconds' },
+        { step: '-5', number: '5', mirrored: false, numberMirrored: false, label: 'Back 5 seconds' },
+        { step: '-1', number: '1', mirrored: false, numberMirrored: false, label: 'Back 1 second' },
+        { step: '1', number: '1', mirrored: true, numberMirrored: false, label: 'Forward 1 second' },
+        { step: '5', number: '5', mirrored: true, numberMirrored: false, label: 'Forward 5 seconds' },
+        { step: '10', number: '10', mirrored: true, numberMirrored: false, label: 'Forward 10 seconds' },
       ]);
+      const sizes = await page.evaluate(() =>
+        [...document.querySelectorAll('.youtube-open-short-seek-button, #youtube-open-short-play')].map((b) => {
+          const r = b.getBoundingClientRect();
+          return `${Math.round(r.width)}x${Math.round(r.height)}`;
+        })
+      );
+      expect('seek and play buttons are 32px targets', [...new Set(sizes)], ['32x32']);
       await page.close();
     }
 

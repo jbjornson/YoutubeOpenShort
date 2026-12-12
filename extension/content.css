@@ -177,20 +177,47 @@
   transition: background 0.15s ease;
 }
 
-.youtube-open-short-seek-button svg {
-  display: block;
-  height: 12px;
-  width: auto;
+/* Seek and play/pause buttons are the bar's main targets, so they are the largest. */
+.youtube-open-short-seek-button,
+#youtube-open-short-play {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 16px;
 }
 
-/* Mute sits in the first row beside the speed slider, so it matches the Open button's
-   height; play/pause, the main control in the seek row, gets the same size. */
-#youtube-open-short-mute,
+/* A circular arrow with the seconds inside; see appendSeekIcon in content.js. */
+.youtube-open-short-seek-button svg {
+  display: block;
+  width: 24px;
+  height: 24px;
+  overflow: visible;
+}
+
+.youtube-open-short-seek-button svg text {
+  font-family: Roboto, Arial, sans-serif;
+  font-size: 9px;
+  font-weight: 600;
+  fill: currentColor;
+  stroke: none;
+  letter-spacing: 0;
+}
+
+/* Play/pause is a filled circle, so it reads as the centre of the seek row. */
 #youtube-open-short-play {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+/* Mute sits in the first row, so it matches the Open button's height. */
+#youtube-open-short-mute {
   width: 28px;
   height: 28px;
   padding: 0;
   border-radius: 14px;
+}
+
+#youtube-open-short-mute,
+#youtube-open-short-play {
   opacity: 1 !important;
   visibility: visible !important;
   pointer-events: auto !important;
@@ -202,20 +229,28 @@
   padding-left: 0;
 }
 
-#youtube-open-short-mute svg,
-#youtube-open-short-play svg {
+#youtube-open-short-mute svg {
   display: block;
   width: 18px;
   height: 18px;
 }
 
+#youtube-open-short-play svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+}
+
 .youtube-open-short-seek-button:hover,
 .youtube-open-short-seek-button:focus-visible,
 #youtube-open-short-mute:hover,
-#youtube-open-short-mute:focus-visible,
+#youtube-open-short-mute:focus-visible {
+  background: rgba(255, 255, 255, 0.16);
+}
+
 #youtube-open-short-play:hover,
 #youtube-open-short-play:focus-visible {
-  background: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.3);
 }
 
 .youtube-open-short-seek-button:focus-visible,

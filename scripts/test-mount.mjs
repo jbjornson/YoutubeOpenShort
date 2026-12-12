@@ -242,6 +242,8 @@ async function main() {
         'youtube-open-short-button',
         'youtube-open-short-mute',
         'youtube-open-short-speed',
+        'youtube-open-short-layout',
+        'youtube-open-short-toggle',
         'youtube-open-short-seek',
       ]);
       expect('shorts: picker ignores the 0x0 decoy', await drivenVideoId(page), 'real');
@@ -255,6 +257,8 @@ async function main() {
         'youtube-open-short-button',
         'youtube-open-short-mute',
         'youtube-open-short-speed',
+        'youtube-open-short-layout',
+        'youtube-open-short-toggle',
         'youtube-open-short-seek',
       ]);
       await page.close();
@@ -267,6 +271,8 @@ async function main() {
         'youtube-open-short-button',
         'youtube-open-short-mute',
         'youtube-open-short-speed',
+        'youtube-open-short-layout',
+        'youtube-open-short-toggle',
         'youtube-open-short-seek',
       ]);
       await page.close();
@@ -275,7 +281,7 @@ async function main() {
       // The feed has no Open button, so the bar holds the slider alone.
       const page = await open(browser, 'https://www.facebook.com/', FEED_DOM);
       const st = await state(page);
-      expect('facebook feed: mute + slider + seek only', st.barContents, ['youtube-open-short-grip', 'youtube-open-short-mute', 'youtube-open-short-speed', 'youtube-open-short-seek']);
+      expect('facebook feed: mute + slider + seek only', st.barContents, ['youtube-open-short-grip', 'youtube-open-short-mute', 'youtube-open-short-speed', 'youtube-open-short-layout', 'youtube-open-short-toggle', 'youtube-open-short-seek']);
       expect('facebook feed: no Open button', st.href, null);
       await page.close();
     }
@@ -283,7 +289,7 @@ async function main() {
       // The Instagram feed has no Open button either, so the bar holds the slider alone.
       const page = await open(browser, 'https://www.instagram.com/', FEED_DOM);
       const st = await state(page);
-      expect('instagram feed: mute + slider + seek only', st.barContents, ['youtube-open-short-grip', 'youtube-open-short-mute', 'youtube-open-short-speed', 'youtube-open-short-seek']);
+      expect('instagram feed: mute + slider + seek only', st.barContents, ['youtube-open-short-grip', 'youtube-open-short-mute', 'youtube-open-short-speed', 'youtube-open-short-layout', 'youtube-open-short-toggle', 'youtube-open-short-seek']);
       expect('instagram feed: no Open button', st.href, null);
       await page.close();
     }
@@ -295,7 +301,7 @@ async function main() {
         <video id="thumb" style="width:50px;height:50px;position:fixed;top:0;left:0" muted></video>
       </body>`);
       const st = await state(page);
-      expect('tiktok: mute + slider + seek, no Open', st.barContents, ['youtube-open-short-grip', 'youtube-open-short-mute', 'youtube-open-short-speed', 'youtube-open-short-seek']);
+      expect('tiktok: mute + slider + seek, no Open', st.barContents, ['youtube-open-short-grip', 'youtube-open-short-mute', 'youtube-open-short-speed', 'youtube-open-short-layout', 'youtube-open-short-toggle', 'youtube-open-short-seek']);
       expect('tiktok: bar clears the top-right buttons', st.offset, { top: 72, right: 24 });
       expect('tiktok: drives the feed video, not the preview', await drivenVideoId(page), 'main');
       await page.close();
@@ -400,6 +406,8 @@ async function main() {
         'youtube-open-short-button',
         'youtube-open-short-mute',
         'youtube-open-short-speed',
+        'youtube-open-short-layout',
+        'youtube-open-short-toggle',
         'youtube-open-short-seek',
       ]);
       expect('top: new tab, labelled Open', { target: top.target, label: top.label }, { target: '_blank', label: 'Open' });
@@ -417,6 +425,8 @@ async function main() {
         'youtube-open-short-grip',
         'youtube-open-short-mute',
         'youtube-open-short-speed',
+        'youtube-open-short-layout',
+        'youtube-open-short-toggle',
         'youtube-open-short-seek',
       ]);
       await scrollToVideo('f3');
@@ -463,7 +473,7 @@ async function main() {
         };
       });
       expect('slider at 1.5 sets playbackRate', rate.playbackRate, 1.5);
-      expect('readout follows the slider', rate.readout, '1.5\u00d7');
+      expect('readout follows the slider', rate.readout, '1.50\u00d7');
 
       const slow = await page.evaluate(() => {
         const slider = document.querySelector('#youtube-open-short-speed input[type="range"]');
@@ -477,39 +487,71 @@ async function main() {
       });
       expect('slider minimum is 0.5', slow.min, '0.5');
       expect('slow motion reaches 0.5x', slow.playbackRate, 0.5);
-      expect('readout shows 0.5\u00d7', slow.readout, '0.5\u00d7');
+      expect('readout shows 0.50\u00d7', slow.readout, '0.50\u00d7');
+
+      // Two decimals at a fixed width: the slider must not shift under the pointer.
+      const widths = await page.evaluate(() => {
+        const slider = document.querySelector('#youtube-open-short-speed input[type="range"]');
+        const readout = document.querySelector('.youtube-open-short-speed-readout');
+        return ['1', '1.55', '2'].map((v) => {
+          slider.value = v;
+          slider.dispatchEvent(new Event('input', { bubbles: true }));
+          return { text: readout.textContent, readout: readout.getBoundingClientRect().width, slider: slider.getBoundingClientRect().left };
+        });
+      });
+      expect('readout texts', widths.map((w) => w.text), ['1.00\u00d7', '1.55\u00d7', '2.00\u00d7']);
+      expect('readout width and slider position never change', new Set(widths.map((w) => `${w.readout}@${w.slider}`)).size, 1);
       await page.close();
     }
 
     console.log('Seek controls:');
     {
+      // The panel: grip · Open · mute · speed · layout · collapse, then the seek
+      // buttons, then the scrubber.
       const page = await open(browser, 'https://www.youtube.com/shorts/abc123', SHORTS_PLAYER_DOM);
       const layout = await page.evaluate(() => {
-        const rect = (id) => document.getElementById(id).getBoundingClientRect();
-        const bar = document.querySelector('.youtube-open-short-floating').getBoundingClientRect();
-        const btn = rect('youtube-open-short-button');
-        const grip = rect('youtube-open-short-grip');
-        const speed = rect('youtube-open-short-speed');
-        const seek = rect('youtube-open-short-seek');
+        const rect = (el) => (typeof el === 'string' ? document.getElementById(el) : el).getBoundingClientRect();
+        const bar = rect(document.querySelector('.youtube-open-short-floating'));
+        const firstRow = ['grip', 'button', 'mute', 'speed', 'layout', 'toggle'].map((id) => rect(`youtube-open-short-${id}`));
+        const seekRow = rect(document.querySelector('.youtube-open-short-seek-row'));
+        const scrubRow = rect(document.querySelector('.youtube-open-short-scrub-row'));
+        const toggle = rect('youtube-open-short-toggle');
+        const middle = (r) => r.top + r.height / 2;
         return {
-          secondRow: seek.top >= btn.bottom,
-          // The bar is as wide as its first row (or the 252px floor), not both rows summed.
+          firstRowLevel: firstRow.every((r) => Math.abs(middle(r) - middle(firstRow[0])) <= 1),
+          firstRowInOrder: firstRow.every((r, i) => i === 0 || r.left >= firstRow[i - 1].right),
+          collapseAtEnd: Math.round(bar.right - toggle.right),
+          rows: seekRow.top >= firstRow[0].bottom && scrubRow.top >= seekRow.bottom,
+          // The bar is as wide as its first row (or the 252px floor), not the rows summed.
           barWidth: Math.round(bar.width),
-          firstRowWidth: Math.round(speed.right - grip.left) + 12,
-          seekFillsRow: Math.round(seek.width) === Math.round(bar.width) - 12,
+          firstRowWidth: Math.round(toggle.right - firstRow[0].left) + 16,
+          seekFillsRow: Math.round(seekRow.width) === Math.round(bar.width) - 16,
+          height: Math.round(bar.height),
         };
       });
       console.log('       layout', JSON.stringify(layout));
-      expect('shorts: seek controls sit on a second row', layout.secondRow, true);
+      expect('shorts: first row is level and in order', { level: layout.firstRowLevel, order: layout.firstRowInOrder }, { level: true, order: true });
+      expect('shorts: collapse button ends the first row', layout.collapseAtEnd, 8);
+      expect('shorts: seek buttons, then scrubber, below it', layout.rows, true);
       expect('shorts: bar width follows the first row', layout.barWidth, Math.max(252, layout.firstRowWidth));
       expect('shorts: seek row fills the bar', layout.seekFillsRow, true);
+      expect('shorts: three compact rows', layout.height, 101);
       await page.close();
     }
     {
-      // A feed has no Open button; the bar still leaves the seek row its 240px.
+      // A feed has no Open button; the bar still leaves room for all seven seek buttons.
       const page = await open(browser, 'https://www.instagram.com/', FEED_DOM);
-      const width = await page.evaluate(() => Math.round(document.getElementById('youtube-open-short-seek').getBoundingClientRect().width));
-      expect('feed: seek row gets at least 240px', width >= 240, true);
+      const fit = await page.evaluate(() => {
+        const row = document.querySelector('.youtube-open-short-seek-row');
+        const buttons = [...row.children].map((b) => b.getBoundingClientRect());
+        const r = row.getBoundingClientRect();
+        return {
+          inside: buttons.every((b) => b.left >= r.left - 0.5 && b.right <= r.right + 0.5),
+          apart: buttons.every((b, i) => i === 0 || b.left >= buttons[i - 1].right),
+          barWidth: Math.round(document.querySelector('.youtube-open-short-floating').getBoundingClientRect().width),
+        };
+      });
+      expect('feed: all seven seek buttons fit the 252px floor', fit, { inside: true, apart: true, barWidth: 252 });
       await page.close();
     }
     {
@@ -563,6 +605,9 @@ async function main() {
         slider.dispatchEvent(new Event('input', { bubbles: true }));
       });
       expect('scrubber seeks', (await read()).t, 60);
+      expect('played part of the track is shaded to the thumb', await page.evaluate(() =>
+        document.querySelector('#youtube-open-short-seek input[type="range"]').style.getPropertyValue('--yos-progress')
+      ), '48.00%');
 
       const leaked = await page.evaluate(() => {
         let hits = 0;
@@ -572,6 +617,20 @@ async function main() {
       });
       expect('clicks do not reach the page', leaked, 0);
       expect('...but still seek (60 -> 50)', (await read()).t, 50);
+
+      const readoutAt = (t) =>
+        page.evaluate((tt) => {
+          document.getElementById('v1').currentTime = tt;
+          const [current, duration] = document.querySelectorAll('.youtube-open-short-seek-readout');
+          const slider = document.querySelector('#youtube-open-short-seek input[type="range"]');
+          return { text: current.textContent, width: current.getBoundingClientRect().width, slider: slider.getBoundingClientRect().left };
+        }, t);
+      const nine = await readoutAt(599);
+      const ten = await readoutAt(600);
+      expect('time readout keeps its width from 9:59 to 10:00', { texts: [nine.text, ten.text], same: nine.width === ten.width && nine.slider === ten.slider }, { texts: ['9:59', '10:00'], same: true });
+      await page.evaluate(() => {
+        document.getElementById('v1').currentTime = 50;
+      });
 
       await page.evaluate(() => window.scrollTo(0, 1180));
       await nudge(page);
@@ -593,19 +652,28 @@ async function main() {
       const icons = await page.evaluate(() =>
         [...document.querySelectorAll('.youtube-open-short-seek-button')].map((b) => ({
           step: b.dataset.step,
-          text: b.textContent,
-          chevrons: b.querySelectorAll('svg path').length,
+          number: b.querySelector('svg text')?.textContent,
+          // Forward mirrors the arrow; the number stays upright.
+          mirrored: b.querySelector('svg g')?.getAttribute('transform') === 'matrix(-1 0 0 1 24 0)',
+          numberMirrored: Boolean(b.querySelector('svg text')?.closest('[transform]')),
           label: b.getAttribute('aria-label'),
         }))
       );
-      expect('seek buttons are chevron icons, labelled for tooltips', icons, [
-        { step: '-10', text: '', chevrons: 3, label: 'Back 10 seconds' },
-        { step: '-5', text: '', chevrons: 2, label: 'Back 5 seconds' },
-        { step: '-1', text: '', chevrons: 1, label: 'Back 1 second' },
-        { step: '1', text: '', chevrons: 1, label: 'Forward 1 second' },
-        { step: '5', text: '', chevrons: 2, label: 'Forward 5 seconds' },
-        { step: '10', text: '', chevrons: 3, label: 'Forward 10 seconds' },
+      expect('seek buttons show their seconds in a circular arrow, labelled for tooltips', icons, [
+        { step: '-10', number: '10', mirrored: false, numberMirrored: false, label: 'Back 10 seconds' },
+        { step: '-5', number: '5', mirrored: false, numberMirrored: false, label: 'Back 5 seconds' },
+        { step: '-1', number: '1', mirrored: false, numberMirrored: false, label: 'Back 1 second' },
+        { step: '1', number: '1', mirrored: true, numberMirrored: false, label: 'Forward 1 second' },
+        { step: '5', number: '5', mirrored: true, numberMirrored: false, label: 'Forward 5 seconds' },
+        { step: '10', number: '10', mirrored: true, numberMirrored: false, label: 'Forward 10 seconds' },
       ]);
+      const sizes = await page.evaluate(() =>
+        [...document.querySelectorAll('.youtube-open-short-seek-button, #youtube-open-short-play')].map((b) => {
+          const r = b.getBoundingClientRect();
+          return `${Math.round(r.width)}x${Math.round(r.height)}`;
+        })
+      );
+      expect('seek and play buttons are 32px targets', [...new Set(sizes)], ['32x32']);
       await page.close();
     }
 
@@ -934,6 +1002,201 @@ async function main() {
       await page.close();
     }
 
+    console.log('Collapsing the bar:');
+    {
+      // Stands in for chrome.storage.local, already holding a state for another site.
+      const STORAGE = `window.__store = { barStates: { 'www.facebook.com': { collapsed: true } } };
+        window.chrome = { storage: { local: {
+          get: async (key) => ({ [key]: window.__store[key] }),
+          set: async (items) => { Object.assign(window.__store, JSON.parse(JSON.stringify(items))); },
+        } } };`;
+      const page = await open(browser, 'https://www.youtube.com/shorts/abc123', SHORTS_PLAYER_DOM, STORAGE);
+      const look = () =>
+        page.evaluate(() => {
+          const shown = (el) => Boolean(el && el.getClientRects().length && getComputedStyle(el).display !== 'none');
+          const bar = document.querySelector('.youtube-open-short-floating');
+          const toggle = document.getElementById('youtube-open-short-toggle');
+          const open = document.getElementById('youtube-open-short-button');
+          return {
+            shown: [...bar.children].filter(shown).map((c) => c.id),
+            label: shown(document.querySelector('.youtube-open-short-label')),
+            href: open?.href ?? null,
+            openWidth: Math.round(open.getBoundingClientRect().width),
+            toggle: { label: toggle.getAttribute('aria-label'), expanded: toggle.getAttribute('aria-expanded') },
+          };
+        });
+      const press = () => page.evaluate(() => document.getElementById('youtube-open-short-toggle').click());
+      const saved = () => page.evaluate(() => window.__store.barStates);
+      const EXPANDED = ['youtube-open-short-grip', 'youtube-open-short-button', 'youtube-open-short-mute', 'youtube-open-short-speed', 'youtube-open-short-layout', 'youtube-open-short-toggle', 'youtube-open-short-seek'];
+      const PILL = ['youtube-open-short-grip', 'youtube-open-short-button', 'youtube-open-short-toggle'];
+
+      const start = await look();
+      expect('starts expanded (another site\'s state is not used here)', start.shown, EXPANDED);
+      expect('toggle offers to collapse', start.toggle, { label: 'Collapse controls', expanded: 'true' });
+
+      await press();
+      const pill = await look();
+      expect('collapsed: grip, Open and expand only', pill.shown, PILL);
+      expect('collapsed: Open loses its label but keeps its link', { label: pill.label, href: pill.href, openWidth: pill.openWidth }, { label: false, href: 'https://www.youtube.com/watch?v=abc123', openWidth: 28 });
+      expect('toggle offers to expand', pill.toggle, { label: 'Expand controls', expanded: 'false' });
+      expect('saved for this site only', await saved(), { 'www.facebook.com': { collapsed: true }, 'www.youtube.com': { collapsed: true, layout: 'panel' } });
+
+      await nudge(page);
+      await page.waitForTimeout(200);
+      expect('a re-render keeps it collapsed', (await look()).shown, PILL);
+      await page.evaluate(() => history.pushState({}, '', '/shorts/xyz789'));
+      await nudge(page);
+      await page.waitForTimeout(400);
+      const next = await look();
+      expect('the next short stays collapsed', { shown: next.shown, href: next.href }, { shown: PILL, href: 'https://www.youtube.com/watch?v=xyz789' });
+
+      const leaked = await page.evaluate(() => {
+        let hits = 0;
+        document.addEventListener('click', () => hits++);
+        document.getElementById('youtube-open-short-toggle').click();
+        return hits;
+      });
+      expect('clicks on the toggle do not reach the page', leaked, 0);
+      const back = await look();
+      expect('expand brings everything back', { shown: back.shown, label: back.label }, { shown: EXPANDED, label: true });
+      expect('...and forgets this site\'s state', await saved(), { 'www.facebook.com': { collapsed: true } });
+      await page.close();
+    }
+    {
+      // A site saved collapsed opens collapsed, without showing the full bar first.
+      const STORAGE = `window.chrome = { storage: { local: {
+          get: async (key) => ({ [key]: key === 'barStates' ? { 'www.instagram.com': { collapsed: true } } : undefined }),
+          set: async () => {},
+        } } };`;
+      const page = await open(browser, 'https://www.instagram.com/', FEED_DOM, STORAGE);
+      const shown = await page.evaluate(() =>
+        [...document.querySelector('.youtube-open-short-floating').children]
+          .filter((c) => c.getClientRects().length)
+          .map((c) => c.id)
+      );
+      expect('feed saved collapsed: grip and expand only', shown, ['youtube-open-short-grip', 'youtube-open-short-toggle']);
+      await page.close();
+    }
+    {
+      // Nothing to collapse when the bar holds only the Open button.
+      const page = await open(browser, 'https://www.youtube.com/shorts/abc123', PLAIN);
+      const toggleShown = await page.evaluate(() => document.getElementById('youtube-open-short-toggle').getClientRects().length > 0);
+      expect('Open-only bar: no collapse button', toggleShown, false);
+      await page.close();
+    }
+
+    console.log('One-row strip:');
+    {
+      const STORAGE = `window.__store = {};
+        window.chrome = { storage: { local: {
+          get: async (key) => ({ [key]: window.__store[key] }),
+          set: async (items) => { Object.assign(window.__store, JSON.parse(JSON.stringify(items))); },
+        } } };`;
+      const page = await open(browser, 'https://www.youtube.com/shorts/abc123', SHORTS_PLAYER_DOM, STORAGE);
+      const look = () =>
+        page.evaluate(() => {
+          const shown = (el) => Boolean(el && el.getClientRects().length && getComputedStyle(el).display !== 'none');
+          const bar = document.querySelector('.youtube-open-short-floating');
+          const b = bar.getBoundingClientRect();
+          const parts = ['grip', 'button', 'mute', 'seek', 'speed', 'layout', 'toggle'].map((id) => document.getElementById(`youtube-open-short-${id}`).getBoundingClientRect());
+          const middle = (r) => r.top + r.height / 2;
+          const layoutButton = document.getElementById('youtube-open-short-layout');
+          return {
+            oneRow: parts.every((r) => Math.abs(middle(r) - middle(parts[0])) <= 1),
+            inOrder: parts.every((r, i) => i === 0 || r.left >= parts[i - 1].right),
+            seekButtons: [...document.querySelectorAll('.youtube-open-short-seek-button')].filter(shown).length,
+            height: Math.round(b.height),
+            width: Math.round(b.width),
+            onScreen: b.left >= 0 && b.right <= document.documentElement.clientWidth,
+            layoutButton: shown(layoutButton) ? layoutButton.getAttribute('aria-label') : null,
+          };
+        });
+      const pressLayout = () => page.evaluate(() => document.getElementById('youtube-open-short-layout').click());
+      const saved = () => page.evaluate(() => window.__store.barStates);
+
+      expect('panel offers the one-row strip', (await look()).layoutButton, 'Switch to one row');
+      await pressLayout();
+      const strip = await look();
+      console.log('       strip', JSON.stringify(strip));
+      expect('strip: one row, grip · Open · mute · seek · speed · layout · collapse', { oneRow: strip.oneRow, inOrder: strip.inOrder }, { oneRow: true, inOrder: true });
+      expect('strip: keeps all six seek buttons', strip.seekButtons, 6);
+      expect('strip: one 44px row, on screen', { height: strip.height, onScreen: strip.onScreen }, { height: 44, onScreen: true });
+      expect('strip: offers the panel back', strip.layoutButton, 'Switch to panel');
+      expect('strip: saved for this site', await saved(), { 'www.youtube.com': { collapsed: false, layout: 'strip' } });
+
+      await nudge(page);
+      await page.waitForTimeout(200);
+      expect('a re-render keeps the strip', (await look()).oneRow, true);
+
+      await page.evaluate(() => document.getElementById('youtube-open-short-toggle').click());
+      const pill = await page.evaluate(() =>
+        [...document.querySelector('.youtube-open-short-floating').children].filter((c) => c.getClientRects().length).map((c) => c.id)
+      );
+      expect('collapsing the strip gives the same pill', pill, ['youtube-open-short-grip', 'youtube-open-short-button', 'youtube-open-short-toggle']);
+      await page.evaluate(() => document.getElementById('youtube-open-short-toggle').click());
+      expect('expanding brings the strip back', (await look()).oneRow, true);
+
+      await page.setViewportSize({ width: 900, height: 720 });
+      await page.waitForTimeout(200);
+      const narrow = await look();
+      expect('narrow window: falls back to the panel, without the layout button', { oneRow: narrow.oneRow, layoutButton: narrow.layoutButton, seekButtons: narrow.seekButtons }, { oneRow: false, layoutButton: null, seekButtons: 6 });
+      await page.setViewportSize({ width: 1280, height: 720 });
+      await page.waitForTimeout(200);
+
+      await pressLayout();
+      const panel = await look();
+      expect('back to the panel', { oneRow: panel.oneRow, height: panel.height }, { oneRow: false, height: 101 });
+      expect('...and the site\'s entry is gone', await saved(), {});
+      await page.close();
+    }
+    {
+      // A bar put near the right edge, anchored left, would run off screen as a strip.
+      const STORAGE = `window.__store = { barPositions: { 'www.youtube.com': { top: '72px', left: '900px', right: 'auto', bottom: 'auto' } } };
+        window.chrome = { storage: { local: {
+          get: async (key) => ({ [key]: window.__store[key] }),
+          set: async (items) => { Object.assign(window.__store, JSON.parse(JSON.stringify(items))); },
+        } } };`;
+      const page = await open(browser, 'https://www.youtube.com/shorts/abc123', SHORTS_PLAYER_DOM, STORAGE);
+      await page.evaluate(() => document.getElementById('youtube-open-short-layout').click());
+      const spot = await page.evaluate(() => {
+        const r = document.querySelector('.youtube-open-short-floating').getBoundingClientRect();
+        return { right: Math.round(document.documentElement.clientWidth - r.right), top: Math.round(r.top) };
+      });
+      expect('switching to the strip pulls it back on screen', spot, { right: 0, top: 72 });
+      expect('...and saves the new spot', (await page.evaluate(() => window.__store.barPositions['www.youtube.com'])).right, '0px');
+      await page.close();
+    }
+
+    console.log('Open label setting:');
+    {
+      // Stands in for chrome.storage.sync with the label turned off on the Options page.
+      const STORED = `window.chrome = { storage: {
+          sync: { get: async (key) => (key === 'showOpenLabel' ? { showOpenLabel: false } : {}) },
+          onChanged: { addListener: (fn) => { window.__onStorageChanged = fn; } },
+        } };`;
+      const page = await open(browser, 'https://www.youtube.com/shorts/abc123', SHORTS_PLAYER_DOM, STORED);
+      const look = () =>
+        page.evaluate(() => {
+          const open = document.getElementById('youtube-open-short-button');
+          const label = open.querySelector('.youtube-open-short-label');
+          return {
+            label: label.getClientRects().length > 0,
+            width: Math.round(open.getBoundingClientRect().width),
+            name: open.getAttribute('aria-label'),
+            href: open.href,
+          };
+        });
+      expect('label off: Open is a 28px icon that still names its action', await look(), {
+        label: false,
+        width: 28,
+        name: 'Open as regular video in new tab',
+        href: 'https://www.youtube.com/watch?v=abc123',
+      });
+      await page.evaluate(() => window.__onStorageChanged({ showOpenLabel: { newValue: true } }, 'sync'));
+      expect('turning it back on applies without a reload', (await look()).label, true);
+      await page.close();
+    }
+
     console.log('Default speed from Options:');
     {
       // Stands in for chrome.storage.sync holding a speed saved on the Options page.
@@ -942,11 +1205,13 @@ async function main() {
       const got = await page.evaluate(() => ({
         playbackRate: document.querySelector('video.html5-main-video').playbackRate,
         readout: document.querySelector('.youtube-open-short-speed-readout').textContent,
-        unityTicks: document.querySelectorAll('.youtube-open-short-speed-tick--unity').length,
+        ticks: [...document.querySelectorAll('.youtube-open-short-speed-tick')].map((el) =>
+          el.classList.contains('youtube-open-short-speed-tick--unity') ? 'unity' : el.classList.contains('youtube-open-short-speed-tick--major') ? 'major' : 'quarter'
+        ),
       }));
       expect('video starts at the saved default', got.playbackRate, 1.5);
-      expect('readout starts at the saved default', got.readout, '1.5\u00d7');
-      expect('exactly one emphasised 1.0\u00d7 tick', got.unityTicks, 1);
+      expect('readout starts at the saved default', got.readout, '1.50\u00d7');
+      expect('ticks every 0.25\u00d7: 1\u00d7 tallest, then each half', got.ticks, ['major', 'quarter', 'unity', 'quarter', 'major', 'quarter', 'major']);
       await page.close();
     }
     {
@@ -954,7 +1219,7 @@ async function main() {
       const readout = await page.evaluate(
         () => document.querySelector('.youtube-open-short-speed-readout').textContent
       );
-      expect('no storage available falls back to 1\u00d7', readout, '1\u00d7');
+      expect('no storage available falls back to 1\u00d7', readout, '1.00\u00d7');
       await page.close();
     }
 

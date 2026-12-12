@@ -13,7 +13,7 @@ On a Facebook video page, the suggested videos below it start playing as you scr
 
 The button appears in the top-right corner and behaves like a normal link, so middle-click and ⌘/Ctrl-click work too. Where a page has both the button and the speed slider — a Short or a Reel — they share a single floating bar.
 
-Adds a **playback speed slider** from 0.5× to 2.0× in 0.05 steps, with preset ticks at 0.5, 1.0, 1.25, 1.5, 1.75, and 2.0 (the 1.0× tick is longer and bolder so normal speed is easy to find):
+Adds a **playback speed slider** from 0.5× to 2.0× in 0.05 steps, with a tick every 0.25× (taller at 0.5×, 1.5×, and 2.0×, and tallest at 1.0× so normal speed is easy to find). The readout always shows two decimals at a fixed width, so the slider stays put under your pointer as you drag:
 
 | Page | Slider |
 | --- | --- |
@@ -25,15 +25,17 @@ Adds a **playback speed slider** from 0.5× to 2.0× in 0.05 steps, with preset 
 
 Each tab starts at your **default speed** — 1.0× unless you change it on the extension's Options page (right-click the toolbar icon → Options, or Details → Extension options in `chrome://extensions`; in Firefox, `about:addons` → Preferences). Your chosen speed applies to other videos in the same tab only, and carries over as you scroll from one Short, Reel, or feed video to the next. Where a page has several videos at once, the slider drives whichever one covers the most of the screen.
 
-Adds **seek controls** on YouTube Shorts, Facebook, Instagram, and TikTok, whose players don't all let you scrub or skip: buttons to jump back or forward 1, 5, or 10 seconds (one, two, or three chevrons; hover for the amount), a **play/pause button** between them, and a position scrubber with the current time and length either side. The play/pause button follows whatever the video is doing (and turns into a replay button once a video ends), so scrolling to the next video still lets it autoplay as the site intends. They sit on a second row of the floating bar and, like the speed slider, act on whichever video covers the most of the screen. Regular YouTube watch pages keep their native controls.
+Adds **seek controls** on YouTube Shorts, Facebook, Instagram, and TikTok, whose players don't all let you scrub or skip: buttons to jump back or forward 1, 5, or 10 seconds (each shows its seconds inside a circular arrow), a **play/pause button** between them, and a position scrubber, shaded up to the playhead, with the current time and length either side. The play/pause button follows whatever the video is doing (and turns into a replay button once a video ends), so scrolling to the next video still lets it autoplay as the site intends. They sit below the first row of the floating bar and, like the speed slider, act on whichever video covers the most of the screen. Regular YouTube watch pages keep their native controls.
 
 **Move the floating bar** by dragging the ⋮⋮ grip at its left end (or focus the grip and use the arrow keys). Each site remembers where you put it, in this browser; double-click the grip to put it back.
+
+**Collapse the floating bar** with the arrows button at its right end: it shrinks to a small pill holding the grip, the Open icon, and an expand button. The **layout button** beside it switches between the three-row panel and a **one-row strip** across the screen, with the same controls; windows narrower than 1000px always get the panel. Each site remembers both, in this browser. For a narrower bar, untick **Show the “Open” label** on the Options page, which leaves Open as an icon.
 
 On the same sites, a **mute/unmute button** sits beside the speed slider, so you don't have to hunt for the player's own small overlay icon. Once you use it, your choice follows you to the next Short, Reel, or feed video; muting with the site's own control (or tapping an Instagram reel) still works and becomes the new choice. The button presses the site's own mute control for you where it can find it, so the site agrees about the sound and doesn't re-mute a video when it loops or when the next one starts. On Facebook that currently needs the site in English; in other languages the button still mutes and unmutes, but the site may re-apply its own setting.
 
 Works in **Google Chrome**, **Dia**, and other Chromium-based browsers that support Manifest V3 extensions.
 
-**Current version:** 1.1.0
+**Current version:** 1.2.0
 
 ## Installation
 
@@ -67,7 +69,7 @@ YoutubeOpenShort/
     sites.config.js   ← which URLs map to which watch URL (edit this to add a site)
     site-matcher.js   ← pure URL matching for those patterns
     content.js        ← button + speed slider DOM work
-    options.html/.js  ← Options page: default playback speed
+    options.html/.js  ← Options page: default playback speed, Open label
     manifest.json     ← load the extension/ folder unpacked
   scripts/            ← dev tests and icon build
   package.json        ← dev dependencies only
@@ -174,6 +176,16 @@ __youtubeOpenShortDumpState()
 Disable verbose logging: `localStorage.setItem('youtube-open-short-debug', '0')`
 
 ## Changelog
+
+### 1.2.0
+
+- Redesigned floating bar. It is now a compact panel of three rows: the grip, Open, mute, speed, and the bar's own buttons; then the seek buttons; then the scrubber.
+- The bar collapses to a small pill (grip, Open icon, expand) with the arrows button at its end, for when it's in the way. Each site remembers it (`storage.local`, `barStates`), and a collapsed bar doesn't flash open on load.
+- A one-row strip layout, switched per site with the layout button. It holds every control, all six seek buttons included; windows narrower than 1000px keep the panel.
+- Seek buttons show their seconds inside a circular arrow instead of one to three chevrons, and are larger (32px), with play/pause on a filled circle.
+- The speed readout always shows two decimals at a fixed width ("1.00×", "1.55×"), so the slider no longer jumps while you drag it. The time readouts have fixed widths too.
+- Speed ticks are every 0.25×: 1.0× tallest, then 0.5×, 1.5×, and 2.0×. The scrubber is shaded up to the playhead.
+- Options page: a **Show the “Open” label** checkbox (`storage.sync`, `showOpenLabel`) for a narrower bar. Changes apply to open tabs without a reload.
 
 ### 1.1.0
 

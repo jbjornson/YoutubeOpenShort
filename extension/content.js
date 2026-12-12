@@ -30,6 +30,8 @@
   const DRAGGING_CLASS = 'youtube-open-short-dragging';
   const TOGGLE_ID = 'youtube-open-short-toggle';
   const COLLAPSED_CLASS = 'youtube-open-short-collapsed';
+  const LAYOUT_ID = 'youtube-open-short-layout';
+  const STRIP_CLASS = 'youtube-open-short-strip';
   const NO_LABEL_CLASS = 'youtube-open-short-no-label';
   // How far one arrow-key press on the grip moves the bar.
   const GRIP_NUDGE_PX = 10;
@@ -38,7 +40,8 @@
   // storage.local key for where the user dragged the bar, by hostname. Local, not sync:
   // a position only makes sense on the screen it was chosen on.
   const BAR_POSITIONS_KEY = 'barPositions';
-  // storage.local key for whether the user collapsed the bar, by hostname.
+  // storage.local key for whether the user collapsed the bar or chose the one-row strip,
+  // by hostname.
   const BAR_STATES_KEY = 'barStates';
   // storage.sync key for the Options page's "Show the Open label" checkbox.
   const SHOW_OPEN_LABEL_KEY = 'showOpenLabel';
@@ -48,6 +51,7 @@
   const ORDER_OPEN = 1;
   const ORDER_MUTE = 2;
   const ORDER_SPEED = 3;
+  const ORDER_LAYOUT = 4;
   const ORDER_TOGGLE = 5;
   const ORDER_SEEK = 6;
 
@@ -1134,6 +1138,7 @@
       bar.setAttribute('data-youtube-open-short', '1');
     }
     if (!document.getElementById(GRIP_ID)) mountIntoBar(bar, createGrip(), ORDER_GRIP);
+    if (!document.getElementById(LAYOUT_ID)) mountIntoBar(bar, createLayoutButton(), ORDER_LAYOUT);
     if (!document.getElementById(TOGGLE_ID)) mountIntoBar(bar, createToggleButton(), ORDER_TOGGLE);
     applyBarState(bar);
     if (bar.parentElement !== document.documentElement) {
@@ -1164,7 +1169,7 @@
   }
 
   // The bar's own buttons, as opposed to what it controls; alone they are nothing to show.
-  const BAR_CHROME_IDS = [GRIP_ID, TOGGLE_ID];
+  const BAR_CHROME_IDS = [GRIP_ID, LAYOUT_ID, TOGGLE_ID];
 
   function removeFloatingBarIfEmpty() {
     const bar = document.querySelector(`.${FLOATING_CLASS}`);
@@ -1344,31 +1349,38 @@
     return grip;
   }
 
-  // --- Collapsing the bar ---------------------------------------------------
-  // A button at the end of the bar shrinks it to a pill of the grip, the Open icon and
-  // the expand button. Each site remembers it. The bar is rebuilt on navigation and
-  // re-checked on every mutation, so the state lives here and is applied as classes.
+  // --- Collapsing the bar and switching layout -------------------------------
+  // Two buttons at the end of the bar: one shrinks it to a pill of the grip, the Open
+  // icon and the expand button; the other switches between the panel and a one-row
+  // strip (content.css falls back to the panel in a window too narrow for the strip).
+  // Each site remembers both. The bar is rebuilt on navigation and re-checked on every
+  // mutation, so the state lives here and is applied as classes.
 
   const COLLAPSE_PATH = 'M4 14h6v6M20 10h-6V4M14 10l6-6M4 20l6-6';
   const EXPAND_PATH = 'M15 4h5v5M9 20H4v-5M20 4l-6 6M4 20l6-6';
+  const TO_STRIP_PATH = 'M6 9h12a3 3 0 0 1 0 6H6a3 3 0 0 1 0-6z';
+  const TO_PANEL_PATH =
+    'M7 4h10a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3zM4 10h16M4 15h16';
 
-  let barState = { collapsed: false };
+  let barState = { collapsed: false, layout: 'panel' };
   let showOpenLabel = true;
 
   function normalizeBarState(stored) {
-    return { collapsed: stored?.collapsed === true };
+    return { collapsed: stored?.collapsed === true, layout: stored?.layout === 'strip' ? 'strip' : 'panel' };
   }
 
   function applyBarState(bar) {
     bar.classList.toggle(COLLAPSED_CLASS, barState.collapsed);
+    bar.classList.toggle(STRIP_CLASS, barState.layout === 'strip');
     bar.classList.toggle(NO_LABEL_CLASS, !showOpenLabel);
     updateToggleButtonUI(document.getElementById(TOGGLE_ID));
+    updateLayoutButtonUI(document.getElementById(LAYOUT_ID));
   }
 
   function setBarState(patch) {
     barState = { ...barState, ...patch };
     // A site back at the defaults needs no entry.
-    const isDefault = !barState.collapsed;
+    const isDefault = !barState.collapsed && barState.layout === 'panel';
     saveForHost(BAR_STATES_KEY, isDefault ? null : barState);
     const bar = document.querySelector(`.${FLOATING_CLASS}`);
     if (!bar) return;
@@ -1416,6 +1428,28 @@
     button.addEventListener('click', () => setBarState({ collapsed: !barState.collapsed }));
     stopPressPropagation(button);
     updateToggleButtonUI(button);
+    return button;
+  }
+
+  function updateLayoutButtonUI(button) {
+    if (!(button instanceof HTMLElement)) return;
+    const strip = barState.layout === 'strip';
+    const label = strip ? 'Switch to panel' : 'Switch to one row';
+    button.title = label;
+    button.setAttribute('aria-label', label);
+    button.querySelector('path')?.setAttribute('d', strip ? TO_PANEL_PATH : TO_STRIP_PATH);
+  }
+
+  function createLayoutButton() {
+    const button = document.createElement('button');
+    button.id = LAYOUT_ID;
+    button.type = 'button';
+    button.appendChild(createChromeIcon());
+    button.addEventListener('click', () =>
+      setBarState({ layout: barState.layout === 'strip' ? 'panel' : 'strip' })
+    );
+    stopPressPropagation(button);
+    updateLayoutButtonUI(button);
     return button;
   }
 

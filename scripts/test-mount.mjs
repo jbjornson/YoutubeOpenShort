@@ -242,6 +242,7 @@ async function main() {
         'youtube-open-short-button',
         'youtube-open-short-mute',
         'youtube-open-short-speed',
+        'youtube-open-short-layout',
         'youtube-open-short-toggle',
         'youtube-open-short-seek',
       ]);
@@ -256,6 +257,7 @@ async function main() {
         'youtube-open-short-button',
         'youtube-open-short-mute',
         'youtube-open-short-speed',
+        'youtube-open-short-layout',
         'youtube-open-short-toggle',
         'youtube-open-short-seek',
       ]);
@@ -269,6 +271,7 @@ async function main() {
         'youtube-open-short-button',
         'youtube-open-short-mute',
         'youtube-open-short-speed',
+        'youtube-open-short-layout',
         'youtube-open-short-toggle',
         'youtube-open-short-seek',
       ]);
@@ -278,7 +281,7 @@ async function main() {
       // The feed has no Open button, so the bar holds the slider alone.
       const page = await open(browser, 'https://www.facebook.com/', FEED_DOM);
       const st = await state(page);
-      expect('facebook feed: mute + slider + seek only', st.barContents, ['youtube-open-short-grip', 'youtube-open-short-mute', 'youtube-open-short-speed', 'youtube-open-short-toggle', 'youtube-open-short-seek']);
+      expect('facebook feed: mute + slider + seek only', st.barContents, ['youtube-open-short-grip', 'youtube-open-short-mute', 'youtube-open-short-speed', 'youtube-open-short-layout', 'youtube-open-short-toggle', 'youtube-open-short-seek']);
       expect('facebook feed: no Open button', st.href, null);
       await page.close();
     }
@@ -286,7 +289,7 @@ async function main() {
       // The Instagram feed has no Open button either, so the bar holds the slider alone.
       const page = await open(browser, 'https://www.instagram.com/', FEED_DOM);
       const st = await state(page);
-      expect('instagram feed: mute + slider + seek only', st.barContents, ['youtube-open-short-grip', 'youtube-open-short-mute', 'youtube-open-short-speed', 'youtube-open-short-toggle', 'youtube-open-short-seek']);
+      expect('instagram feed: mute + slider + seek only', st.barContents, ['youtube-open-short-grip', 'youtube-open-short-mute', 'youtube-open-short-speed', 'youtube-open-short-layout', 'youtube-open-short-toggle', 'youtube-open-short-seek']);
       expect('instagram feed: no Open button', st.href, null);
       await page.close();
     }
@@ -298,7 +301,7 @@ async function main() {
         <video id="thumb" style="width:50px;height:50px;position:fixed;top:0;left:0" muted></video>
       </body>`);
       const st = await state(page);
-      expect('tiktok: mute + slider + seek, no Open', st.barContents, ['youtube-open-short-grip', 'youtube-open-short-mute', 'youtube-open-short-speed', 'youtube-open-short-toggle', 'youtube-open-short-seek']);
+      expect('tiktok: mute + slider + seek, no Open', st.barContents, ['youtube-open-short-grip', 'youtube-open-short-mute', 'youtube-open-short-speed', 'youtube-open-short-layout', 'youtube-open-short-toggle', 'youtube-open-short-seek']);
       expect('tiktok: bar clears the top-right buttons', st.offset, { top: 72, right: 24 });
       expect('tiktok: drives the feed video, not the preview', await drivenVideoId(page), 'main');
       await page.close();
@@ -403,6 +406,7 @@ async function main() {
         'youtube-open-short-button',
         'youtube-open-short-mute',
         'youtube-open-short-speed',
+        'youtube-open-short-layout',
         'youtube-open-short-toggle',
         'youtube-open-short-seek',
       ]);
@@ -421,6 +425,7 @@ async function main() {
         'youtube-open-short-grip',
         'youtube-open-short-mute',
         'youtube-open-short-speed',
+        'youtube-open-short-layout',
         'youtube-open-short-toggle',
         'youtube-open-short-seek',
       ]);
@@ -488,33 +493,52 @@ async function main() {
 
     console.log('Seek controls:');
     {
+      // The panel: grip · Open · mute · speed · layout · collapse, then the seek
+      // buttons, then the scrubber.
       const page = await open(browser, 'https://www.youtube.com/shorts/abc123', SHORTS_PLAYER_DOM);
       const layout = await page.evaluate(() => {
-        const rect = (id) => document.getElementById(id).getBoundingClientRect();
-        const bar = document.querySelector('.youtube-open-short-floating').getBoundingClientRect();
-        const btn = rect('youtube-open-short-button');
-        const grip = rect('youtube-open-short-grip');
+        const rect = (el) => (typeof el === 'string' ? document.getElementById(el) : el).getBoundingClientRect();
+        const bar = rect(document.querySelector('.youtube-open-short-floating'));
+        const firstRow = ['grip', 'button', 'mute', 'speed', 'layout', 'toggle'].map((id) => rect(`youtube-open-short-${id}`));
+        const seekRow = rect(document.querySelector('.youtube-open-short-seek-row'));
+        const scrubRow = rect(document.querySelector('.youtube-open-short-scrub-row'));
         const toggle = rect('youtube-open-short-toggle');
-        const seek = rect('youtube-open-short-seek');
+        const middle = (r) => r.top + r.height / 2;
         return {
-          secondRow: seek.top >= btn.bottom,
-          // The bar is as wide as its first row (or the 252px floor), not both rows summed.
+          firstRowLevel: firstRow.every((r) => Math.abs(middle(r) - middle(firstRow[0])) <= 1),
+          firstRowInOrder: firstRow.every((r, i) => i === 0 || r.left >= firstRow[i - 1].right),
+          collapseAtEnd: Math.round(bar.right - toggle.right),
+          rows: seekRow.top >= firstRow[0].bottom && scrubRow.top >= seekRow.bottom,
+          // The bar is as wide as its first row (or the 252px floor), not the rows summed.
           barWidth: Math.round(bar.width),
-          firstRowWidth: Math.round(toggle.right - grip.left) + 12,
-          seekFillsRow: Math.round(seek.width) === Math.round(bar.width) - 12,
+          firstRowWidth: Math.round(toggle.right - firstRow[0].left) + 16,
+          seekFillsRow: Math.round(seekRow.width) === Math.round(bar.width) - 16,
+          height: Math.round(bar.height),
         };
       });
       console.log('       layout', JSON.stringify(layout));
-      expect('shorts: seek controls sit on a second row', layout.secondRow, true);
+      expect('shorts: first row is level and in order', { level: layout.firstRowLevel, order: layout.firstRowInOrder }, { level: true, order: true });
+      expect('shorts: collapse button ends the first row', layout.collapseAtEnd, 8);
+      expect('shorts: seek buttons, then scrubber, below it', layout.rows, true);
       expect('shorts: bar width follows the first row', layout.barWidth, Math.max(252, layout.firstRowWidth));
       expect('shorts: seek row fills the bar', layout.seekFillsRow, true);
+      expect('shorts: three compact rows', layout.height, 101);
       await page.close();
     }
     {
-      // A feed has no Open button; the bar still leaves the seek row its 240px.
+      // A feed has no Open button; the bar still leaves room for all seven seek buttons.
       const page = await open(browser, 'https://www.instagram.com/', FEED_DOM);
-      const width = await page.evaluate(() => Math.round(document.getElementById('youtube-open-short-seek').getBoundingClientRect().width));
-      expect('feed: seek row gets at least 240px', width >= 240, true);
+      const fit = await page.evaluate(() => {
+        const row = document.querySelector('.youtube-open-short-seek-row');
+        const buttons = [...row.children].map((b) => b.getBoundingClientRect());
+        const r = row.getBoundingClientRect();
+        return {
+          inside: buttons.every((b) => b.left >= r.left - 0.5 && b.right <= r.right + 0.5),
+          apart: buttons.every((b, i) => i === 0 || b.left >= buttons[i - 1].right),
+          barWidth: Math.round(document.querySelector('.youtube-open-short-floating').getBoundingClientRect().width),
+        };
+      });
+      expect('feed: all seven seek buttons fit the 252px floor', fit, { inside: true, apart: true, barWidth: 252 });
       await page.close();
     }
     {
@@ -973,7 +997,7 @@ async function main() {
         });
       const press = () => page.evaluate(() => document.getElementById('youtube-open-short-toggle').click());
       const saved = () => page.evaluate(() => window.__store.barStates);
-      const EXPANDED = ['youtube-open-short-grip', 'youtube-open-short-button', 'youtube-open-short-mute', 'youtube-open-short-speed', 'youtube-open-short-toggle', 'youtube-open-short-seek'];
+      const EXPANDED = ['youtube-open-short-grip', 'youtube-open-short-button', 'youtube-open-short-mute', 'youtube-open-short-speed', 'youtube-open-short-layout', 'youtube-open-short-toggle', 'youtube-open-short-seek'];
       const PILL = ['youtube-open-short-grip', 'youtube-open-short-button', 'youtube-open-short-toggle'];
 
       const start = await look();
@@ -985,7 +1009,7 @@ async function main() {
       expect('collapsed: grip, Open and expand only', pill.shown, PILL);
       expect('collapsed: Open loses its label but keeps its link', { label: pill.label, href: pill.href, openWidth: pill.openWidth }, { label: false, href: 'https://www.youtube.com/watch?v=abc123', openWidth: 28 });
       expect('toggle offers to expand', pill.toggle, { label: 'Expand controls', expanded: 'false' });
-      expect('saved for this site only', await saved(), { 'www.facebook.com': { collapsed: true }, 'www.youtube.com': { collapsed: true } });
+      expect('saved for this site only', await saved(), { 'www.facebook.com': { collapsed: true }, 'www.youtube.com': { collapsed: true, layout: 'panel' } });
 
       await nudge(page);
       await page.waitForTimeout(200);
@@ -1028,6 +1052,88 @@ async function main() {
       const page = await open(browser, 'https://www.youtube.com/shorts/abc123', PLAIN);
       const toggleShown = await page.evaluate(() => document.getElementById('youtube-open-short-toggle').getClientRects().length > 0);
       expect('Open-only bar: no collapse button', toggleShown, false);
+      await page.close();
+    }
+
+    console.log('One-row strip:');
+    {
+      const STORAGE = `window.__store = {};
+        window.chrome = { storage: { local: {
+          get: async (key) => ({ [key]: window.__store[key] }),
+          set: async (items) => { Object.assign(window.__store, JSON.parse(JSON.stringify(items))); },
+        } } };`;
+      const page = await open(browser, 'https://www.youtube.com/shorts/abc123', SHORTS_PLAYER_DOM, STORAGE);
+      const look = () =>
+        page.evaluate(() => {
+          const shown = (el) => Boolean(el && el.getClientRects().length && getComputedStyle(el).display !== 'none');
+          const bar = document.querySelector('.youtube-open-short-floating');
+          const b = bar.getBoundingClientRect();
+          const parts = ['grip', 'button', 'mute', 'seek', 'speed', 'layout', 'toggle'].map((id) => document.getElementById(`youtube-open-short-${id}`).getBoundingClientRect());
+          const middle = (r) => r.top + r.height / 2;
+          const layoutButton = document.getElementById('youtube-open-short-layout');
+          return {
+            oneRow: parts.every((r) => Math.abs(middle(r) - middle(parts[0])) <= 1),
+            inOrder: parts.every((r, i) => i === 0 || r.left >= parts[i - 1].right),
+            seekButtons: [...document.querySelectorAll('.youtube-open-short-seek-button')].filter(shown).length,
+            height: Math.round(b.height),
+            width: Math.round(b.width),
+            onScreen: b.left >= 0 && b.right <= document.documentElement.clientWidth,
+            layoutButton: shown(layoutButton) ? layoutButton.getAttribute('aria-label') : null,
+          };
+        });
+      const pressLayout = () => page.evaluate(() => document.getElementById('youtube-open-short-layout').click());
+      const saved = () => page.evaluate(() => window.__store.barStates);
+
+      expect('panel offers the one-row strip', (await look()).layoutButton, 'Switch to one row');
+      await pressLayout();
+      const strip = await look();
+      console.log('       strip', JSON.stringify(strip));
+      expect('strip: one row, grip · Open · mute · seek · speed · layout · collapse', { oneRow: strip.oneRow, inOrder: strip.inOrder }, { oneRow: true, inOrder: true });
+      expect('strip: keeps all six seek buttons', strip.seekButtons, 6);
+      expect('strip: one 44px row, on screen', { height: strip.height, onScreen: strip.onScreen }, { height: 44, onScreen: true });
+      expect('strip: offers the panel back', strip.layoutButton, 'Switch to panel');
+      expect('strip: saved for this site', await saved(), { 'www.youtube.com': { collapsed: false, layout: 'strip' } });
+
+      await nudge(page);
+      await page.waitForTimeout(200);
+      expect('a re-render keeps the strip', (await look()).oneRow, true);
+
+      await page.evaluate(() => document.getElementById('youtube-open-short-toggle').click());
+      const pill = await page.evaluate(() =>
+        [...document.querySelector('.youtube-open-short-floating').children].filter((c) => c.getClientRects().length).map((c) => c.id)
+      );
+      expect('collapsing the strip gives the same pill', pill, ['youtube-open-short-grip', 'youtube-open-short-button', 'youtube-open-short-toggle']);
+      await page.evaluate(() => document.getElementById('youtube-open-short-toggle').click());
+      expect('expanding brings the strip back', (await look()).oneRow, true);
+
+      await page.setViewportSize({ width: 900, height: 720 });
+      await page.waitForTimeout(200);
+      const narrow = await look();
+      expect('narrow window: falls back to the panel, without the layout button', { oneRow: narrow.oneRow, layoutButton: narrow.layoutButton, seekButtons: narrow.seekButtons }, { oneRow: false, layoutButton: null, seekButtons: 6 });
+      await page.setViewportSize({ width: 1280, height: 720 });
+      await page.waitForTimeout(200);
+
+      await pressLayout();
+      const panel = await look();
+      expect('back to the panel', { oneRow: panel.oneRow, height: panel.height }, { oneRow: false, height: 101 });
+      expect('...and the site\'s entry is gone', await saved(), {});
+      await page.close();
+    }
+    {
+      // A bar put near the right edge, anchored left, would run off screen as a strip.
+      const STORAGE = `window.__store = { barPositions: { 'www.youtube.com': { top: '72px', left: '900px', right: 'auto', bottom: 'auto' } } };
+        window.chrome = { storage: { local: {
+          get: async (key) => ({ [key]: window.__store[key] }),
+          set: async (items) => { Object.assign(window.__store, JSON.parse(JSON.stringify(items))); },
+        } } };`;
+      const page = await open(browser, 'https://www.youtube.com/shorts/abc123', SHORTS_PLAYER_DOM, STORAGE);
+      await page.evaluate(() => document.getElementById('youtube-open-short-layout').click());
+      const spot = await page.evaluate(() => {
+        const r = document.querySelector('.youtube-open-short-floating').getBoundingClientRect();
+        return { right: Math.round(document.documentElement.clientWidth - r.right), top: Math.round(r.top) };
+      });
+      expect('switching to the strip pulls it back on screen', spot, { right: 0, top: 72 });
+      expect('...and saves the new spot', (await page.evaluate(() => window.__store.barPositions['www.youtube.com'])).right, '0px');
       await page.close();
     }
 

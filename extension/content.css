@@ -133,7 +133,7 @@
 
 /* Room for the seek row when the first row is narrower (a feed has no Open button);
    a two-row bar would also look like a blob at full pill radius. */
-.youtube-open-short-floating:has(> #youtube-open-short-seek) {
+.youtube-open-short-floating:not(.youtube-open-short-collapsed):has(> #youtube-open-short-seek) {
   min-width: 252px;
   border-radius: 14px;
 }
@@ -224,9 +224,82 @@
 }
 
 /* A round icon button can't take the left-border separator; the bar's gap spaces it. */
-.youtube-open-short-floating > #youtube-open-short-mute {
+.youtube-open-short-floating > #youtube-open-short-mute,
+.youtube-open-short-floating > #youtube-open-short-toggle {
   border-left: none;
   padding-left: 0;
+}
+
+/* Collapse/expand: the bar's own button, so smaller and dimmer than the controls. */
+#youtube-open-short-toggle {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.75);
+  line-height: 1;
+  cursor: pointer;
+  opacity: 1 !important;
+  visibility: visible !important;
+  pointer-events: auto !important;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+#youtube-open-short-toggle svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+
+#youtube-open-short-toggle:hover,
+#youtube-open-short-toggle:focus-visible {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+#youtube-open-short-toggle:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 1px;
+}
+
+/* Nothing to collapse in a bar that holds only the Open button. */
+.youtube-open-short-floating:not(:has(> #youtube-open-short-speed)) > #youtube-open-short-toggle {
+  display: none !important;
+}
+
+/* Collapsed: a pill of the grip, the Open icon, and the expand button. */
+.youtube-open-short-floating.youtube-open-short-collapsed
+  > :is(#youtube-open-short-mute, #youtube-open-short-speed, #youtube-open-short-seek) {
+  display: none !important;
+}
+
+/* The Open button as an icon alone: when collapsed, or when the Options page turns its
+   label off. Its tooltip and accessible name still say what it does. */
+.youtube-open-short-floating:is(
+    .youtube-open-short-no-label,
+    .youtube-open-short-collapsed:has(> #youtube-open-short-speed)
+  )
+  .youtube-open-short-label {
+  display: none !important;
+}
+
+.youtube-open-short-floating:is(
+    .youtube-open-short-no-label,
+    .youtube-open-short-collapsed:has(> #youtube-open-short-speed)
+  )
+  > #youtube-open-short-button {
+  justify-content: center;
+  width: 28px;
+  padding: 0;
+  gap: 0;
 }
 
 #youtube-open-short-mute svg {

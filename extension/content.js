@@ -28,6 +28,9 @@
   const PLAY_BUTTON_ID = 'youtube-open-short-play';
   const GRIP_ID = 'youtube-open-short-grip';
   const DRAGGING_CLASS = 'youtube-open-short-dragging';
+  const TOGGLE_ID = 'youtube-open-short-toggle';
+  const COLLAPSED_CLASS = 'youtube-open-short-collapsed';
+  const NO_LABEL_CLASS = 'youtube-open-short-no-label';
   // How far one arrow-key press on the grip moves the bar.
   const GRIP_NUDGE_PX = 10;
   // storage.sync key for the starting speed chosen on the Options page.
@@ -35,13 +38,18 @@
   // storage.local key for where the user dragged the bar, by hostname. Local, not sync:
   // a position only makes sense on the screen it was chosen on.
   const BAR_POSITIONS_KEY = 'barPositions';
+  // storage.local key for whether the user collapsed the bar, by hostname.
+  const BAR_STATES_KEY = 'barStates';
+  // storage.sync key for the Options page's "Show the Open label" checkbox.
+  const SHOW_OPEN_LABEL_KEY = 'showOpenLabel';
 
   // Widget order inside the shared floating bar.
   const ORDER_GRIP = 0;
   const ORDER_OPEN = 1;
   const ORDER_MUTE = 2;
   const ORDER_SPEED = 3;
-  const ORDER_SEEK = 4;
+  const ORDER_TOGGLE = 5;
+  const ORDER_SEEK = 6;
 
   // A video smaller than this is chrome or a hidden decoy, not the one being watched.
   // Shorts pages keep a 0x0 <video> alongside the real one.
@@ -238,6 +246,8 @@
       paused: activeVideo?.paused ?? null,
       ended: activeVideo?.ended ?? null,
       barPosition: savedBarPosition,
+      barState,
+      showOpenLabel,
       currentTime: activeVideo?.currentTime ?? null,
       duration: activeVideo?.duration ?? null,
     };
@@ -450,18 +460,36 @@
     return globalThis.browser?.storage?.[name] ?? globalThis.chrome?.storage?.[name];
   }
 
+  /** A value saved on the Options page, or undefined when unset or unavailable. */
+  async function loadSyncSetting(key) {
+    const storage = storageArea('sync');
+    if (!storage) return undefined;
+    try {
+      const stored = await storage.get(key);
+      return stored?.[key];
+    } catch (err) {
+      log('warn', `could not read ${key}`, { error: String(err) });
+      return undefined;
+    }
+  }
+
   /** The starting speed saved on the Options page, or 1 when unset or unavailable. */
   async function loadDefaultSpeed() {
-    const storage = storageArea('sync');
-    if (!storage) return 1;
-    try {
-      const stored = await storage.get(DEFAULT_SPEED_KEY);
-      const rate = Number(stored?.[DEFAULT_SPEED_KEY]);
-      return Number.isFinite(rate) ? clampSpeed(rate) : 1;
-    } catch (err) {
-      log('warn', 'could not read default speed', { error: String(err) });
-      return 1;
-    }
+    const rate = Number(await loadSyncSetting(DEFAULT_SPEED_KEY));
+    return Number.isFinite(rate) ? clampSpeed(rate) : 1;
+  }
+
+  /** Whether the Open button shows its label; on unless unticked on the Options page. */
+  async function loadShowOpenLabel() {
+    return (await loadSyncSetting(SHOW_OPEN_LABEL_KEY)) !== false;
+  }
+
+  /** An Options change reaches open tabs without a reload. */
+  function onStorageChanged(changes, area) {
+    if (area !== 'sync' || !changes?.[SHOW_OPEN_LABEL_KEY]) return;
+    showOpenLabel = changes[SHOW_OPEN_LABEL_KEY].newValue !== false;
+    const bar = document.querySelector(`.${FLOATING_CLASS}`);
+    if (bar) applyBarState(bar);
   }
 
   function speedToPercent(rate) {
@@ -815,10 +843,7 @@
     button.appendChild(svg);
 
     button.addEventListener('click', toggleMute);
-    // Keep the sites' own handlers from treating clicks here as play/pause or a swipe.
-    for (const type of ['mousedown', 'pointerdown', 'click', 'touchstart']) {
-      button.addEventListener(type, (event) => event.stopPropagation());
-    }
+    stopPressPropagation(button);
     return button;
   }
 
@@ -1054,10 +1079,7 @@
     slider.addEventListener('change', endScrub);
     slider.addEventListener('input', () => seekTo(parseFloat(slider.value)));
 
-    // Keep the sites' own handlers from treating clicks here as play/pause or a swipe.
-    for (const type of ['mousedown', 'pointerdown', 'click', 'touchstart']) {
-      control.addEventListener(type, (event) => event.stopPropagation());
-    }
+    stopPressPropagation(control);
 
     scrubRow.appendChild(currentReadout);
     scrubRow.appendChild(slider);
@@ -1112,6 +1134,8 @@
       bar.setAttribute('data-youtube-open-short', '1');
     }
     if (!document.getElementById(GRIP_ID)) mountIntoBar(bar, createGrip(), ORDER_GRIP);
+    if (!document.getElementById(TOGGLE_ID)) mountIntoBar(bar, createToggleButton(), ORDER_TOGGLE);
+    applyBarState(bar);
     if (bar.parentElement !== document.documentElement) {
       document.documentElement.appendChild(bar);
     }
@@ -1139,10 +1163,12 @@
     return true;
   }
 
+  // The bar's own buttons, as opposed to what it controls; alone they are nothing to show.
+  const BAR_CHROME_IDS = [GRIP_ID, TOGGLE_ID];
+
   function removeFloatingBarIfEmpty() {
     const bar = document.querySelector(`.${FLOATING_CLASS}`);
-    // The grip alone is nothing to show.
-    if (bar && ![...bar.children].some((child) => child.id !== GRIP_ID)) bar.remove();
+    if (bar && [...bar.children].every((child) => BAR_CHROME_IDS.includes(child.id))) bar.remove();
   }
 
   // --- Moving the bar -------------------------------------------------------
@@ -1153,32 +1179,38 @@
   let savedBarPosition = null;
   let drag = null;
 
-  async function loadBarPosition() {
+  /** This site's entry in the storage.local map under `key`, or null. */
+  async function loadForHost(key) {
     const storage = storageArea('local');
     if (!storage) return null;
     try {
-      const stored = await storage.get(BAR_POSITIONS_KEY);
-      return stored?.[BAR_POSITIONS_KEY]?.[location.hostname] || null;
+      const stored = await storage.get(key);
+      return stored?.[key]?.[location.hostname] || null;
     } catch (err) {
-      log('warn', 'could not read bar position', { error: String(err) });
+      log('warn', `could not read ${key}`, { error: String(err) });
       return null;
     }
   }
 
-  /** Remember `position` for this site, or forget it when null. */
-  async function saveBarPosition(position) {
-    savedBarPosition = position;
+  /** Set this site's entry in the storage.local map under `key`, or remove it when null. */
+  async function saveForHost(key, value) {
     const storage = storageArea('local');
     if (!storage) return;
     try {
-      const stored = await storage.get(BAR_POSITIONS_KEY);
-      const all = { ...(stored?.[BAR_POSITIONS_KEY] || {}) };
-      if (position) all[location.hostname] = position;
+      const stored = await storage.get(key);
+      const all = { ...(stored?.[key] || {}) };
+      if (value) all[location.hostname] = value;
       else delete all[location.hostname];
-      await storage.set({ [BAR_POSITIONS_KEY]: all });
+      await storage.set({ [key]: all });
     } catch (err) {
-      log('warn', 'could not save bar position', { error: String(err) });
+      log('warn', `could not save ${key}`, { error: String(err) });
     }
+  }
+
+  /** Remember `position` for this site, or forget it when null. */
+  function saveBarPosition(position) {
+    savedBarPosition = position;
+    saveForHost(BAR_POSITIONS_KEY, position);
   }
 
   /** The area a fixed element is placed in: the viewport less any scrollbars. */
@@ -1194,6 +1226,15 @@
     const x = Math.round(Math.min(Math.max(0, left), Math.max(0, view.width - rect.width)));
     const y = Math.round(Math.min(Math.max(0, top), Math.max(0, view.height - rect.height)));
     applyBarPosition(bar, { top: `${y}px`, left: `${x}px`, right: 'auto', bottom: 'auto' });
+  }
+
+  /** After the bar changes size, pull it back on screen if it now runs off an edge. */
+  function keepBarOnScreen(bar) {
+    const rect = bar.getBoundingClientRect();
+    const view = viewportSize();
+    if (rect.left >= 0 && rect.top >= 0 && rect.right <= view.width && rect.bottom <= view.height) return;
+    placeBar(bar, rect.left, rect.top);
+    commitBarPosition(bar);
   }
 
   /** Save where the bar now is, anchored to the nearest horizontal and vertical edges. */
@@ -1301,6 +1342,81 @@
       grip.addEventListener(type, (event) => event.stopPropagation());
     }
     return grip;
+  }
+
+  // --- Collapsing the bar ---------------------------------------------------
+  // A button at the end of the bar shrinks it to a pill of the grip, the Open icon and
+  // the expand button. Each site remembers it. The bar is rebuilt on navigation and
+  // re-checked on every mutation, so the state lives here and is applied as classes.
+
+  const COLLAPSE_PATH = 'M4 14h6v6M20 10h-6V4M14 10l6-6M4 20l6-6';
+  const EXPAND_PATH = 'M15 4h5v5M9 20H4v-5M20 4l-6 6M4 20l6-6';
+
+  let barState = { collapsed: false };
+  let showOpenLabel = true;
+
+  function normalizeBarState(stored) {
+    return { collapsed: stored?.collapsed === true };
+  }
+
+  function applyBarState(bar) {
+    bar.classList.toggle(COLLAPSED_CLASS, barState.collapsed);
+    bar.classList.toggle(NO_LABEL_CLASS, !showOpenLabel);
+    updateToggleButtonUI(document.getElementById(TOGGLE_ID));
+  }
+
+  function setBarState(patch) {
+    barState = { ...barState, ...patch };
+    // A site back at the defaults needs no entry.
+    const isDefault = !barState.collapsed;
+    saveForHost(BAR_STATES_KEY, isDefault ? null : barState);
+    const bar = document.querySelector(`.${FLOATING_CLASS}`);
+    if (!bar) return;
+    applyBarState(bar);
+    keepBarOnScreen(bar);
+    logMountResult('bar:state', { ...barState });
+  }
+
+  /** A 24x24 outline icon for the bar's own buttons. */
+  function createChromeIcon() {
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '1.8');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.appendChild(document.createElementNS(NS, 'path'));
+    return svg;
+  }
+
+  /** Keep the sites' own handlers from treating presses on `el` as play/pause or a swipe. */
+  function stopPressPropagation(el) {
+    for (const type of ['mousedown', 'pointerdown', 'click', 'touchstart']) {
+      el.addEventListener(type, (event) => event.stopPropagation());
+    }
+  }
+
+  function updateToggleButtonUI(button) {
+    if (!(button instanceof HTMLElement)) return;
+    const label = barState.collapsed ? 'Expand controls' : 'Collapse controls';
+    button.title = label;
+    button.setAttribute('aria-label', label);
+    button.setAttribute('aria-expanded', String(!barState.collapsed));
+    button.querySelector('path')?.setAttribute('d', barState.collapsed ? EXPAND_PATH : COLLAPSE_PATH);
+  }
+
+  function createToggleButton() {
+    const button = document.createElement('button');
+    button.id = TOGGLE_ID;
+    button.type = 'button';
+    button.appendChild(createChromeIcon());
+    button.addEventListener('click', () => setBarState({ collapsed: !barState.collapsed }));
+    stopPressPropagation(button);
+    updateToggleButtonUI(button);
+    return button;
   }
 
   // --- Floating Open button -------------------------------------------------
@@ -1428,7 +1544,17 @@
       return;
     }
 
-    [preferredSpeed, savedBarPosition] = await Promise.all([loadDefaultSpeed(), loadBarPosition()]);
+    let storedBarState;
+    [preferredSpeed, savedBarPosition, storedBarState, showOpenLabel] = await Promise.all([
+      loadDefaultSpeed(),
+      loadForHost(BAR_POSITIONS_KEY),
+      loadForHost(BAR_STATES_KEY),
+      loadShowOpenLabel(),
+    ]);
+    barState = normalizeBarState(storedBarState);
+    (globalThis.browser?.storage?.onChanged ?? globalThis.chrome?.storage?.onChanged)?.addListener(
+      onStorageChanged
+    );
 
     dumpState();
     mountButton();

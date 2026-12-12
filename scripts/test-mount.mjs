@@ -242,6 +242,7 @@ async function main() {
         'youtube-open-short-button',
         'youtube-open-short-mute',
         'youtube-open-short-speed',
+        'youtube-open-short-toggle',
         'youtube-open-short-seek',
       ]);
       expect('shorts: picker ignores the 0x0 decoy', await drivenVideoId(page), 'real');
@@ -255,6 +256,7 @@ async function main() {
         'youtube-open-short-button',
         'youtube-open-short-mute',
         'youtube-open-short-speed',
+        'youtube-open-short-toggle',
         'youtube-open-short-seek',
       ]);
       await page.close();
@@ -267,6 +269,7 @@ async function main() {
         'youtube-open-short-button',
         'youtube-open-short-mute',
         'youtube-open-short-speed',
+        'youtube-open-short-toggle',
         'youtube-open-short-seek',
       ]);
       await page.close();
@@ -275,7 +278,7 @@ async function main() {
       // The feed has no Open button, so the bar holds the slider alone.
       const page = await open(browser, 'https://www.facebook.com/', FEED_DOM);
       const st = await state(page);
-      expect('facebook feed: mute + slider + seek only', st.barContents, ['youtube-open-short-grip', 'youtube-open-short-mute', 'youtube-open-short-speed', 'youtube-open-short-seek']);
+      expect('facebook feed: mute + slider + seek only', st.barContents, ['youtube-open-short-grip', 'youtube-open-short-mute', 'youtube-open-short-speed', 'youtube-open-short-toggle', 'youtube-open-short-seek']);
       expect('facebook feed: no Open button', st.href, null);
       await page.close();
     }
@@ -283,7 +286,7 @@ async function main() {
       // The Instagram feed has no Open button either, so the bar holds the slider alone.
       const page = await open(browser, 'https://www.instagram.com/', FEED_DOM);
       const st = await state(page);
-      expect('instagram feed: mute + slider + seek only', st.barContents, ['youtube-open-short-grip', 'youtube-open-short-mute', 'youtube-open-short-speed', 'youtube-open-short-seek']);
+      expect('instagram feed: mute + slider + seek only', st.barContents, ['youtube-open-short-grip', 'youtube-open-short-mute', 'youtube-open-short-speed', 'youtube-open-short-toggle', 'youtube-open-short-seek']);
       expect('instagram feed: no Open button', st.href, null);
       await page.close();
     }
@@ -295,7 +298,7 @@ async function main() {
         <video id="thumb" style="width:50px;height:50px;position:fixed;top:0;left:0" muted></video>
       </body>`);
       const st = await state(page);
-      expect('tiktok: mute + slider + seek, no Open', st.barContents, ['youtube-open-short-grip', 'youtube-open-short-mute', 'youtube-open-short-speed', 'youtube-open-short-seek']);
+      expect('tiktok: mute + slider + seek, no Open', st.barContents, ['youtube-open-short-grip', 'youtube-open-short-mute', 'youtube-open-short-speed', 'youtube-open-short-toggle', 'youtube-open-short-seek']);
       expect('tiktok: bar clears the top-right buttons', st.offset, { top: 72, right: 24 });
       expect('tiktok: drives the feed video, not the preview', await drivenVideoId(page), 'main');
       await page.close();
@@ -400,6 +403,7 @@ async function main() {
         'youtube-open-short-button',
         'youtube-open-short-mute',
         'youtube-open-short-speed',
+        'youtube-open-short-toggle',
         'youtube-open-short-seek',
       ]);
       expect('top: new tab, labelled Open', { target: top.target, label: top.label }, { target: '_blank', label: 'Open' });
@@ -417,6 +421,7 @@ async function main() {
         'youtube-open-short-grip',
         'youtube-open-short-mute',
         'youtube-open-short-speed',
+        'youtube-open-short-toggle',
         'youtube-open-short-seek',
       ]);
       await scrollToVideo('f3');
@@ -489,13 +494,13 @@ async function main() {
         const bar = document.querySelector('.youtube-open-short-floating').getBoundingClientRect();
         const btn = rect('youtube-open-short-button');
         const grip = rect('youtube-open-short-grip');
-        const speed = rect('youtube-open-short-speed');
+        const toggle = rect('youtube-open-short-toggle');
         const seek = rect('youtube-open-short-seek');
         return {
           secondRow: seek.top >= btn.bottom,
           // The bar is as wide as its first row (or the 252px floor), not both rows summed.
           barWidth: Math.round(bar.width),
-          firstRowWidth: Math.round(speed.right - grip.left) + 12,
+          firstRowWidth: Math.round(toggle.right - grip.left) + 12,
           seekFillsRow: Math.round(seek.width) === Math.round(bar.width) - 12,
         };
       });
@@ -940,6 +945,119 @@ async function main() {
         return { left: Math.round(r.left), bottom: Math.round(document.documentElement.clientHeight - r.bottom) };
       });
       expect('opens where it was left', spot, { left: 30, bottom: 40 });
+      await page.close();
+    }
+
+    console.log('Collapsing the bar:');
+    {
+      // Stands in for chrome.storage.local, already holding a state for another site.
+      const STORAGE = `window.__store = { barStates: { 'www.facebook.com': { collapsed: true } } };
+        window.chrome = { storage: { local: {
+          get: async (key) => ({ [key]: window.__store[key] }),
+          set: async (items) => { Object.assign(window.__store, JSON.parse(JSON.stringify(items))); },
+        } } };`;
+      const page = await open(browser, 'https://www.youtube.com/shorts/abc123', SHORTS_PLAYER_DOM, STORAGE);
+      const look = () =>
+        page.evaluate(() => {
+          const shown = (el) => Boolean(el && el.getClientRects().length && getComputedStyle(el).display !== 'none');
+          const bar = document.querySelector('.youtube-open-short-floating');
+          const toggle = document.getElementById('youtube-open-short-toggle');
+          const open = document.getElementById('youtube-open-short-button');
+          return {
+            shown: [...bar.children].filter(shown).map((c) => c.id),
+            label: shown(document.querySelector('.youtube-open-short-label')),
+            href: open?.href ?? null,
+            openWidth: Math.round(open.getBoundingClientRect().width),
+            toggle: { label: toggle.getAttribute('aria-label'), expanded: toggle.getAttribute('aria-expanded') },
+          };
+        });
+      const press = () => page.evaluate(() => document.getElementById('youtube-open-short-toggle').click());
+      const saved = () => page.evaluate(() => window.__store.barStates);
+      const EXPANDED = ['youtube-open-short-grip', 'youtube-open-short-button', 'youtube-open-short-mute', 'youtube-open-short-speed', 'youtube-open-short-toggle', 'youtube-open-short-seek'];
+      const PILL = ['youtube-open-short-grip', 'youtube-open-short-button', 'youtube-open-short-toggle'];
+
+      const start = await look();
+      expect('starts expanded (another site\'s state is not used here)', start.shown, EXPANDED);
+      expect('toggle offers to collapse', start.toggle, { label: 'Collapse controls', expanded: 'true' });
+
+      await press();
+      const pill = await look();
+      expect('collapsed: grip, Open and expand only', pill.shown, PILL);
+      expect('collapsed: Open loses its label but keeps its link', { label: pill.label, href: pill.href, openWidth: pill.openWidth }, { label: false, href: 'https://www.youtube.com/watch?v=abc123', openWidth: 28 });
+      expect('toggle offers to expand', pill.toggle, { label: 'Expand controls', expanded: 'false' });
+      expect('saved for this site only', await saved(), { 'www.facebook.com': { collapsed: true }, 'www.youtube.com': { collapsed: true } });
+
+      await nudge(page);
+      await page.waitForTimeout(200);
+      expect('a re-render keeps it collapsed', (await look()).shown, PILL);
+      await page.evaluate(() => history.pushState({}, '', '/shorts/xyz789'));
+      await nudge(page);
+      await page.waitForTimeout(400);
+      const next = await look();
+      expect('the next short stays collapsed', { shown: next.shown, href: next.href }, { shown: PILL, href: 'https://www.youtube.com/watch?v=xyz789' });
+
+      const leaked = await page.evaluate(() => {
+        let hits = 0;
+        document.addEventListener('click', () => hits++);
+        document.getElementById('youtube-open-short-toggle').click();
+        return hits;
+      });
+      expect('clicks on the toggle do not reach the page', leaked, 0);
+      const back = await look();
+      expect('expand brings everything back', { shown: back.shown, label: back.label }, { shown: EXPANDED, label: true });
+      expect('...and forgets this site\'s state', await saved(), { 'www.facebook.com': { collapsed: true } });
+      await page.close();
+    }
+    {
+      // A site saved collapsed opens collapsed, without showing the full bar first.
+      const STORAGE = `window.chrome = { storage: { local: {
+          get: async (key) => ({ [key]: key === 'barStates' ? { 'www.instagram.com': { collapsed: true } } : undefined }),
+          set: async () => {},
+        } } };`;
+      const page = await open(browser, 'https://www.instagram.com/', FEED_DOM, STORAGE);
+      const shown = await page.evaluate(() =>
+        [...document.querySelector('.youtube-open-short-floating').children]
+          .filter((c) => c.getClientRects().length)
+          .map((c) => c.id)
+      );
+      expect('feed saved collapsed: grip and expand only', shown, ['youtube-open-short-grip', 'youtube-open-short-toggle']);
+      await page.close();
+    }
+    {
+      // Nothing to collapse when the bar holds only the Open button.
+      const page = await open(browser, 'https://www.youtube.com/shorts/abc123', PLAIN);
+      const toggleShown = await page.evaluate(() => document.getElementById('youtube-open-short-toggle').getClientRects().length > 0);
+      expect('Open-only bar: no collapse button', toggleShown, false);
+      await page.close();
+    }
+
+    console.log('Open label setting:');
+    {
+      // Stands in for chrome.storage.sync with the label turned off on the Options page.
+      const STORED = `window.chrome = { storage: {
+          sync: { get: async (key) => (key === 'showOpenLabel' ? { showOpenLabel: false } : {}) },
+          onChanged: { addListener: (fn) => { window.__onStorageChanged = fn; } },
+        } };`;
+      const page = await open(browser, 'https://www.youtube.com/shorts/abc123', SHORTS_PLAYER_DOM, STORED);
+      const look = () =>
+        page.evaluate(() => {
+          const open = document.getElementById('youtube-open-short-button');
+          const label = open.querySelector('.youtube-open-short-label');
+          return {
+            label: label.getClientRects().length > 0,
+            width: Math.round(open.getBoundingClientRect().width),
+            name: open.getAttribute('aria-label'),
+            href: open.href,
+          };
+        });
+      expect('label off: Open is a 28px icon that still names its action', await look(), {
+        label: false,
+        width: 28,
+        name: 'Open as regular video in new tab',
+        href: 'https://www.youtube.com/watch?v=abc123',
+      });
+      await page.evaluate(() => window.__onStorageChanged({ showOpenLabel: { newValue: true } }, 'sync'));
+      expect('turning it back on applies without a reload', (await look()).label, true);
       await page.close();
     }
 

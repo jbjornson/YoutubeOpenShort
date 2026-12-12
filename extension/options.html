@@ -11,7 +11,9 @@
       min-width: 320px;
       font: 14px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
     }
-    h1 { margin: 0 0 12px; font-size: 15px; font-weight: 600; }
+    h1, h2 { margin: 0 0 12px; font-size: 15px; font-weight: 600; }
+    h2 { margin-top: 20px; }
+    .check { display: flex; align-items: center; gap: 8px; margin: 0; }
     label { display: block; margin-bottom: 6px; }
     .row { display: flex; align-items: center; gap: 12px; }
     .readout { min-width: 3.5em; font-variant-numeric: tabular-nums; font-weight: 600; }
@@ -50,6 +52,13 @@
     <span class="status" id="status" role="status">Saved</span>
   </div>
   <p class="hint">Each tab starts at this speed. Moving the in-player slider changes the current tab only.</p>
+
+  <h2>Floating controls</h2>
+  <div class="actions">
+    <label class="check"><input type="checkbox" id="show-open-label" checked> Show the “Open” label beside its icon</label>
+    <span class="status" id="label-status" role="status">Saved</span>
+  </div>
+  <p class="hint">Turn it off for a narrower bar. The icon alone still opens the video as a regular one, and changes apply to open tabs straight away.</p>
   <script src="options.js"></script>
 </body>
 </html>

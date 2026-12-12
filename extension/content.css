@@ -82,6 +82,7 @@
   flex: 0 0 80px;
   width: 80px;
   min-width: 0;
+  height: 20px;
 }
 
 /* --- Collapsed ------------------------------------------------------------ */
@@ -435,9 +436,10 @@
   gap: 6px;
 }
 
+/* Fixed widths: m:ss and mm:ss fit 2.8em, h:mm:ss needs more. */
 .youtube-open-short-seek-readout {
   flex: 0 0 auto;
-  min-width: 2.8em;
+  width: 2.8em;
   font-family: Roboto, Arial, sans-serif;
   font-size: 12px;
   font-weight: 500;
@@ -451,6 +453,10 @@
 
 .youtube-open-short-seek-duration {
   text-align: right;
+}
+
+.youtube-open-short-seek--hours .youtube-open-short-seek-readout {
+  width: 3.6em;
 }
 
 #youtube-open-short-seek input[type='range']:disabled {
@@ -478,12 +484,15 @@
   vertical-align: top;
 }
 
+/* A fixed width with tabular digits: dragging from 1.00× to 1.55× must not move the
+   slider under the pointer. */
 .youtube-open-short-speed-readout {
   flex: 0 0 auto;
-  min-width: 2.4em;
+  width: 2.8em;
   font-family: Roboto, Arial, sans-serif;
   font-size: 12px;
   font-weight: 500;
+  font-variant-numeric: tabular-nums;
   line-height: 1;
   color: #fff;
   text-align: right;
@@ -502,13 +511,16 @@
   height: 16px;
 }
 
+/* Ticks every 0.25×, inset by the thumb's radius so each sits under the thumb's centre
+   at that speed. 1× is the tallest, then 0.5×, 1.5× and 2×; the quarters between are
+   the shortest and faintest. */
 .youtube-open-short-speed-ticks {
   position: absolute;
-  left: 6px;
-  right: 6px;
+  left: 5px;
+  right: 5px;
   top: 50%;
-  height: 8px;
-  margin-top: -4px;
+  height: 12px;
+  margin-top: -6px;
   pointer-events: none;
 }
 
@@ -516,24 +528,25 @@
   position: absolute;
   top: 50%;
   width: 1px;
-  height: 4px;
-  margin-top: -2px;
+  height: 5px;
+  margin-top: -2.5px;
   margin-left: -0.5px;
-  background: rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.6);
   border-radius: 1px;
 }
 
-.youtube-open-short-speed-tick--preset {
-  height: 6px;
-  margin-top: -3px;
-  background: rgba(255, 255, 255, 0.85);
+.youtube-open-short-speed-tick--major {
+  width: 1.5px;
+  height: 8px;
+  margin-top: -4px;
+  margin-left: -0.75px;
+  background: rgba(255, 255, 255, 0.9);
 }
 
-/* 1.0× stands out from the other presets so normal speed is easy to find. */
 .youtube-open-short-speed-tick--unity {
   width: 2px;
-  height: 10px;
-  margin-top: -5px;
+  height: 12px;
+  margin-top: -6px;
   margin-left: -1px;
   background: #fff;
 }
@@ -555,18 +568,27 @@
   appearance: none;
 }
 
-#youtube-open-short-speed input[type='range']::-webkit-slider-runnable-track,
+/* The speed slider is the lighter of the two: a 2px track and a 10px thumb. The
+   scrubber gets a 4px track, shaded up to the playhead, and a 12px thumb. */
+#youtube-open-short-speed input[type='range']::-webkit-slider-runnable-track {
+  height: 2px;
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.3);
+}
+
 #youtube-open-short-seek input[type='range']::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: 2px;
-  background: rgba(255, 255, 255, 0.35);
+  background: linear-gradient(
+    to right,
+    #fff var(--yos-progress, 0%),
+    rgba(255, 255, 255, 0.3) var(--yos-progress, 0%)
+  );
 }
 
 #youtube-open-short-speed input[type='range']::-webkit-slider-thumb,
 #youtube-open-short-seek input[type='range']::-webkit-slider-thumb {
   -webkit-appearance: none;
-  width: 12px;
-  height: 12px;
   margin-top: -4px;
   border: none;
   border-radius: 50%;
@@ -574,21 +596,50 @@
   box-shadow: 0 0 2px rgba(0, 0, 0, 0.45);
 }
 
-#youtube-open-short-speed input[type='range']::-moz-range-track,
+#youtube-open-short-speed input[type='range']::-webkit-slider-thumb {
+  width: 10px;
+  height: 10px;
+}
+
+#youtube-open-short-seek input[type='range']::-webkit-slider-thumb {
+  width: 12px;
+  height: 12px;
+}
+
+#youtube-open-short-speed input[type='range']::-moz-range-track {
+  height: 2px;
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.3);
+}
+
 #youtube-open-short-seek input[type='range']::-moz-range-track {
   height: 4px;
   border-radius: 2px;
-  background: rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.3);
+}
+
+#youtube-open-short-seek input[type='range']::-moz-range-progress {
+  height: 4px;
+  border-radius: 2px;
+  background: #fff;
 }
 
 #youtube-open-short-speed input[type='range']::-moz-range-thumb,
 #youtube-open-short-seek input[type='range']::-moz-range-thumb {
-  width: 12px;
-  height: 12px;
   border: none;
   border-radius: 50%;
   background: #fff;
   box-shadow: 0 0 2px rgba(0, 0, 0, 0.45);
+}
+
+#youtube-open-short-speed input[type='range']::-moz-range-thumb {
+  width: 10px;
+  height: 10px;
+}
+
+#youtube-open-short-seek input[type='range']::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
 }
 
 #youtube-open-short-speed:hover .youtube-open-short-speed-readout,

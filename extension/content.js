@@ -16,6 +16,7 @@
   const SPEED_PRESETS = [0.5, 1.0, 1.25, 1.5, 1.75, 2.0];
   const SEEK_CONTROL_ID = 'youtube-open-short-seek';
   const SEEK_STEPS = [-10, -5, -1, 1, 5, 10];
+  const SEEK_HOURS_CLASS = 'youtube-open-short-seek--hours';
   const MUTE_BUTTON_ID = 'youtube-open-short-mute';
   // How long after a video becomes active a mute change is taken as the site resetting
   // it rather than the user choosing.
@@ -353,10 +354,9 @@
     return Math.round(clamped / SPEED_STEP) * SPEED_STEP;
   }
 
+  /** Always two decimals, so the readout keeps its width and the slider stays put mid-drag. */
   function formatSpeed(rate) {
-    const rounded = Math.round(rate * 100) / 100;
-    const text = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2).replace(/0$/, '');
-    return `${text}×`;
+    return `${clampSpeed(rate).toFixed(2)}×`;
   }
 
   function updateSpeedControlUI(control, rate) {
@@ -509,8 +509,9 @@
     ) {
       const tick = document.createElement('span');
       tick.className = 'youtube-open-short-speed-tick';
-      if (SPEED_PRESETS.includes(value)) tick.classList.add('youtube-open-short-speed-tick--preset');
+      // 1× stands out most, then each half step; the quarters between are faintest.
       if (value === 1) tick.classList.add('youtube-open-short-speed-tick--unity');
+      else if (Number.isInteger(value * 2)) tick.classList.add('youtube-open-short-speed-tick--major');
       tick.style.left = `${speedToPercent(value)}%`;
       tick.setAttribute('aria-hidden', 'true');
       container.appendChild(tick);
@@ -898,7 +899,15 @@
       } else {
         slider.value = '0';
       }
+      // How much has played, shaded on the track up to the thumb (content.css).
+      const progress = seekable ? `${Math.min(100, (Number(slider.value) / duration) * 100).toFixed(2)}%` : '0%';
+      if (slider.style.getPropertyValue('--yos-progress') !== progress) {
+        slider.style.setProperty('--yos-progress', progress);
+      }
     }
+    // The readouts have a fixed width so the scrubber doesn't shift as the time grows a
+    // digit; an hour or more needs the wider h:mm:ss width.
+    control.classList.toggle(SEEK_HOURS_CLASS, (seekable ? duration : current) >= 3600);
     if (currentReadout instanceof HTMLElement) currentReadout.textContent = formatTime(current);
     if (durationReadout instanceof HTMLElement) {
       durationReadout.textContent = seekable ? formatTime(duration) : '';

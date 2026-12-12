@@ -473,7 +473,7 @@ async function main() {
         };
       });
       expect('slider at 1.5 sets playbackRate', rate.playbackRate, 1.5);
-      expect('readout follows the slider', rate.readout, '1.5\u00d7');
+      expect('readout follows the slider', rate.readout, '1.50\u00d7');
 
       const slow = await page.evaluate(() => {
         const slider = document.querySelector('#youtube-open-short-speed input[type="range"]');
@@ -487,7 +487,20 @@ async function main() {
       });
       expect('slider minimum is 0.5', slow.min, '0.5');
       expect('slow motion reaches 0.5x', slow.playbackRate, 0.5);
-      expect('readout shows 0.5\u00d7', slow.readout, '0.5\u00d7');
+      expect('readout shows 0.50\u00d7', slow.readout, '0.50\u00d7');
+
+      // Two decimals at a fixed width: the slider must not shift under the pointer.
+      const widths = await page.evaluate(() => {
+        const slider = document.querySelector('#youtube-open-short-speed input[type="range"]');
+        const readout = document.querySelector('.youtube-open-short-speed-readout');
+        return ['1', '1.55', '2'].map((v) => {
+          slider.value = v;
+          slider.dispatchEvent(new Event('input', { bubbles: true }));
+          return { text: readout.textContent, readout: readout.getBoundingClientRect().width, slider: slider.getBoundingClientRect().left };
+        });
+      });
+      expect('readout texts', widths.map((w) => w.text), ['1.00\u00d7', '1.55\u00d7', '2.00\u00d7']);
+      expect('readout width and slider position never change', new Set(widths.map((w) => `${w.readout}@${w.slider}`)).size, 1);
       await page.close();
     }
 
@@ -592,6 +605,9 @@ async function main() {
         slider.dispatchEvent(new Event('input', { bubbles: true }));
       });
       expect('scrubber seeks', (await read()).t, 60);
+      expect('played part of the track is shaded to the thumb', await page.evaluate(() =>
+        document.querySelector('#youtube-open-short-seek input[type="range"]').style.getPropertyValue('--yos-progress')
+      ), '48.00%');
 
       const leaked = await page.evaluate(() => {
         let hits = 0;
@@ -601,6 +617,20 @@ async function main() {
       });
       expect('clicks do not reach the page', leaked, 0);
       expect('...but still seek (60 -> 50)', (await read()).t, 50);
+
+      const readoutAt = (t) =>
+        page.evaluate((tt) => {
+          document.getElementById('v1').currentTime = tt;
+          const [current, duration] = document.querySelectorAll('.youtube-open-short-seek-readout');
+          const slider = document.querySelector('#youtube-open-short-seek input[type="range"]');
+          return { text: current.textContent, width: current.getBoundingClientRect().width, slider: slider.getBoundingClientRect().left };
+        }, t);
+      const nine = await readoutAt(599);
+      const ten = await readoutAt(600);
+      expect('time readout keeps its width from 9:59 to 10:00', { texts: [nine.text, ten.text], same: nine.width === ten.width && nine.slider === ten.slider }, { texts: ['9:59', '10:00'], same: true });
+      await page.evaluate(() => {
+        document.getElementById('v1').currentTime = 50;
+      });
 
       await page.evaluate(() => window.scrollTo(0, 1180));
       await nudge(page);
@@ -1175,11 +1205,13 @@ async function main() {
       const got = await page.evaluate(() => ({
         playbackRate: document.querySelector('video.html5-main-video').playbackRate,
         readout: document.querySelector('.youtube-open-short-speed-readout').textContent,
-        unityTicks: document.querySelectorAll('.youtube-open-short-speed-tick--unity').length,
+        ticks: [...document.querySelectorAll('.youtube-open-short-speed-tick')].map((el) =>
+          el.classList.contains('youtube-open-short-speed-tick--unity') ? 'unity' : el.classList.contains('youtube-open-short-speed-tick--major') ? 'major' : 'quarter'
+        ),
       }));
       expect('video starts at the saved default', got.playbackRate, 1.5);
-      expect('readout starts at the saved default', got.readout, '1.5\u00d7');
-      expect('exactly one emphasised 1.0\u00d7 tick', got.unityTicks, 1);
+      expect('readout starts at the saved default', got.readout, '1.50\u00d7');
+      expect('ticks every 0.25\u00d7: 1\u00d7 tallest, then each half', got.ticks, ['major', 'quarter', 'unity', 'quarter', 'major', 'quarter', 'major']);
       await page.close();
     }
     {
@@ -1187,7 +1219,7 @@ async function main() {
       const readout = await page.evaluate(
         () => document.querySelector('.youtube-open-short-speed-readout').textContent
       );
-      expect('no storage available falls back to 1\u00d7', readout, '1\u00d7');
+      expect('no storage available falls back to 1\u00d7', readout, '1.00\u00d7');
       await page.close();
     }
 

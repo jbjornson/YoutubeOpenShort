@@ -16,9 +16,10 @@
     .check { display: flex; align-items: center; gap: 8px; margin: 0; }
     label { display: block; margin-bottom: 6px; }
     .row { display: flex; align-items: center; gap: 12px; }
-    .readout { min-width: 3.5em; font-variant-numeric: tabular-nums; font-weight: 600; }
+    .readout { flex: 0 0 auto; width: 3.2em; font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; }
     .slider-wrap { position: relative; flex: 1 1 auto; display: flex; align-items: center; height: 20px; }
     .ticks { position: absolute; left: 8px; right: 8px; top: 50%; pointer-events: none; }
+    /* Same scheme as the in-player slider: 1× tallest, then each half, quarters faintest. */
     .tick {
       position: absolute;
       width: 1px;
@@ -26,9 +27,9 @@
       margin-top: -3px;
       margin-left: -0.5px;
       background: currentColor;
-      opacity: 0.4;
+      opacity: 0.45;
     }
-    .tick--preset { height: 8px; margin-top: -4px; opacity: 0.65; }
+    .tick--major { width: 1.5px; height: 10px; margin-top: -5px; margin-left: -0.75px; opacity: 0.75; }
     .tick--unity { width: 2px; height: 14px; margin-top: -7px; margin-left: -1px; opacity: 1; }
     input[type='range'] { position: relative; z-index: 1; width: 100%; margin: 0; }
     .hint { margin: 10px 0 0; opacity: 0.7; font-size: 12px; }
@@ -41,7 +42,7 @@
   <h1>Playback speed</h1>
   <label for="default-speed">Default speed for new videos</label>
   <div class="row">
-    <span class="readout" id="readout">1×</span>
+    <span class="readout" id="readout">1.00×</span>
     <div class="slider-wrap">
       <div class="ticks" id="ticks"></div>
       <input type="range" id="default-speed" min="0.5" max="2" step="0.05" value="1">

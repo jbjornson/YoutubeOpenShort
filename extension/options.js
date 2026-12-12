@@ -1,12 +1,11 @@
 (function () {
   'use strict';
 
-  // Keep in step with the SPEED_* constants and DEFAULT_SPEED_KEY in content.js.
+  // Keep in step with the SPEED_* constants and the storage keys in content.js.
   const SPEED_MIN = 0.5;
   const SPEED_MAX = 2.0;
   const SPEED_STEP = 0.05;
   const SPEED_TICK = 0.25;
-  const SPEED_PRESETS = [0.5, 1.0, 1.25, 1.5, 1.75, 2.0];
   const DEFAULT_SPEED_KEY = 'defaultSpeed';
   const SHOW_OPEN_LABEL_KEY = 'showOpenLabel';
 
@@ -25,9 +24,7 @@
   }
 
   function formatSpeed(rate) {
-    const rounded = Math.round(rate * 100) / 100;
-    const text = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2).replace(/0$/, '');
-    return `${text}×`;
+    return `${clampSpeed(rate).toFixed(2)}×`;
   }
 
   function show(rate) {
@@ -67,8 +64,8 @@
   ) {
     const tick = document.createElement('span');
     tick.className = 'tick';
-    if (SPEED_PRESETS.includes(value)) tick.classList.add('tick--preset');
     if (value === 1) tick.classList.add('tick--unity');
+    else if (Number.isInteger(value * 2)) tick.classList.add('tick--major');
     tick.style.left = `${((value - SPEED_MIN) / (SPEED_MAX - SPEED_MIN)) * 100}%`;
     ticks.appendChild(tick);
   }
